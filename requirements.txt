@@ -1,0 +1,6 @@
+ffmpeg-python
+watchdog
+boto3
+google-generativeai
+requests
+python-dotenv

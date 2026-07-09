@@ -1,0 +1,27 @@
+# Environment
+.env
+*.env
+
+# Video directories — never commit recordings
+incoming_videos/
+processed_videos/
+logs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.swp
