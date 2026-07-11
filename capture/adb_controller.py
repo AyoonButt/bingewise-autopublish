@@ -9,6 +9,7 @@ class ADBController:
     def __init__(self):
         self.serial = ADB_DEVICE_SERIAL
         self._record_pid = None
+        self._recording = False
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -63,10 +64,14 @@ class ADBController:
         )
         self._record_pid = proc.pid
         self._remote_path = remote_path
+        self._recording = True
         time.sleep(0.5)
 
     def stop_recording(self):
-        """Stop the background screenrecord process."""
+        """Stop the background screenrecord process. Safe to call multiple times."""
+        if not self._recording:
+            return
+        self._recording = False
         self._shell("pkill", "-SIGINT", "screenrecord")
         time.sleep(2.0)  # give it time to finalise the mp4
 

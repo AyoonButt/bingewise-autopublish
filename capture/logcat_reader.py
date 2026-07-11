@@ -19,41 +19,36 @@ class LogcatReader:
         )
 
     def clear(self):
-        """Flush the logcat buffer — call before launching the app so
-        only fresh logs are read when the feed loads."""
+        """Flush the logcat buffer — call before launching the app."""
         self._adb("logcat", "-c")
 
-    def get_feed_post_genres(self) -> dict:
+    def get_feed_posts(self) -> list:
         """
-        Parse the most recent Ktor BODY log that contains a recommendations
-        or recent-posts response. Returns {postId: [genreId, ...]} in the
-        order posts appear in the response (= feed order).
+        Parse the most recent Ktor BODY log for the recommendations/recent-posts
+        response. Returns a list of dicts in feed order:
+            [{"postId": int, "genreIds": [int, ...], "voteAverage": float, "popularity": float}, ...]
 
-        Relies on LogLevel.BODY being enabled in the debug build, which logs
-        the full JSON response body for every HTTP request.
+        Relies on LogLevel.BODY being active in the debug build.
+        Returns [] if the log cannot be parsed.
         """
         result = self._adb("logcat", "-t", "1000", "-s", "Ktor", "-d")
-        log = result.stdout
+        raw = result.stdout
 
-        # Ktor logs each response body across multiple lines as raw JSON.
-        # We look for a JSON array containing objects that have a "genreIds" key.
         matches = re.findall(
             r'\[(\{.*?"genreIds".*?\}(?:,\s*\{.*?\})*)\]',
-            log,
+            raw,
             re.DOTALL
         )
-
         if not matches:
-            return {}
+            return []
 
-        # Use the most recent match (last in the log)
         try:
-            posts = json.loads("[" + matches[-1] + "]")
+            raw_posts = json.loads("[" + matches[-1] + "]")
         except json.JSONDecodeError:
-            return {}
+            return []
 
-        result = {}
-        for p in posts:
+        posts = []
+        for p in raw_posts:
             post_id = p.get("postId")
             genre_ids_raw = p.get("genreIds", "")
             if not post_id or not genre_ids_raw:
@@ -62,31 +57,41 @@ class LogcatReader:
                 genre_ids = [int(g.strip()) for g in genre_ids_raw.split(",") if g.strip()]
             except ValueError:
                 continue
-            result[int(post_id)] = genre_ids
 
-        return result
+            # voteAverage is TMDB's field name; fall back to "rating" if the DTO renames it
+            vote = p.get("voteAverage") or p.get("rating") or 0.0
+            pop  = p.get("popularity") or 0.0
 
-    def find_worst_match_position(
-        self,
-        post_genres: dict,
-        target_genre_ids: set
-    ) -> int:
+            posts.append({
+                "postId":      int(post_id),
+                "genreIds":    genre_ids,
+                "voteAverage": float(vote),
+                "popularity":  float(pop),
+            })
+
+        return posts
+
+    def find_worst_match_position(self, posts: list, target_genre_ids: set) -> int:
         """
-        Score each post by how many of its genre IDs overlap with the
-        target set. The post with the lowest overlap score is the least
-        on-niche — return its 1-indexed position in the feed.
+        Return the 1-indexed feed position of the post to mark as Not Interested.
 
-        Falls back to position 1 if post_genres is empty.
+        Selection logic (two-tier):
+          1. Genre overlap — pick the post with the fewest genre IDs that match
+             the target set.  A clearly off-niche post wins here.
+          2. Rating × popularity tiebreaker — when multiple posts tie on genre
+             overlap (including the case where every post already matches the
+             target genres), pick whichever has the lowest combined score so the
+             feed keeps the best-performing content.
+
+        Falls back to position 1 if posts is empty or parsing failed.
         """
-        if not post_genres:
+        if not posts:
             return 1
 
-        post_ids = list(post_genres.keys())
+        def sort_key(p):
+            genre_score = len(set(p["genreIds"]) & target_genre_ids)
+            quality     = p["voteAverage"] * p["popularity"]
+            return (genre_score, quality)
 
-        scores = {
-            pid: len(set(genres) & target_genre_ids)
-            for pid, genres in post_genres.items()
-        }
-
-        worst_id = min(scores, key=scores.get)
-        return post_ids.index(worst_id) + 1
+        worst = min(posts, key=sort_key)
+        return posts.index(worst) + 1

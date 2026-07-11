@@ -35,21 +35,32 @@ REMOTE_RECORDING_PATH = "/sdcard/bw_cap.mp4"
 
 
 def load_choreography(name: str):
-    """Dynamically import a choreography class by module name."""
+    """Load a choreography by slug.
+
+    Resolution order:
+      1. Hand-authored module file — choreography/<name>.py  (e.g. anime_feed.py)
+      2. Dynamic class built from lookbook.yaml via lookbook_loader
+    """
+    # 1. Try a hand-authored module file first
     try:
         module = importlib.import_module(f"choreography.{name}")
+        class_name = "".join(part.capitalize() for part in name.split("_")) + "Choreography"
+        cls = getattr(module, class_name, None)
+        if cls is not None:
+            return cls()
     except ModuleNotFoundError:
-        log.error(f"No choreography module named '{name}' found in choreography/")
-        sys.exit(1)
+        pass
 
-    # Convention: class name is CamelCase of the module name
-    class_name = "".join(part.capitalize() for part in name.split("_")) + "Choreography"
-    cls = getattr(module, class_name, None)
-    if cls is None:
-        log.error(f"Module '{name}' has no class named '{class_name}'")
+    # 2. Fall back to lookbook.yaml
+    try:
+        from choreography.lookbook_loader import get_choreography
+        return get_choreography(name)
+    except KeyError:
+        log.error(
+            f"No choreography found for '{name}' — "
+            "not a module file in choreography/ and not a slug in lookbook.yaml"
+        )
         sys.exit(1)
-
-    return cls()
 
 
 def run(choreography_name: str):

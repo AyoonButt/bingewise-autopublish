@@ -1,0 +1,1754 @@
+# BingeWise Auto-Publish — Production Lookbook
+# 50 niches, each a self-contained shoot.
+#
+# Fields used by the system:
+#   slug             → niche identifier; pass to --choreography on the CLI
+#   genre_prompt     → passed to caption_generator.generate()
+#   target_genre_ids → TMDB genre IDs we train TOWARD (used by logcat_reader)
+#   settings         → human-readable shoot reference (operator notes)
+#   prefs            → machine-readable app settings (read by lookbook_loader)
+#   search_terms     → [{query, view}] — searched in-app; view = "post" | "trailer"
+#   posts_to_like    → the specific likes that train the model (reference for operator)
+#   trailers         → best trailers to let play during payoff scroll
+#
+# prefs field reference:
+#   min_movie / max_movie → movie duration dropdown labels (BasicPreferences)
+#     min options : "Any length" | "1 hour+" | "1.5 hours+" | "2 hours+"
+#     max options : "Up to 1.5 hours" | "Up to 2 hours" | "Up to 3 hours" | "Up to 4 hours" | "Any length"
+#   min_tv / max_tv → TV episode duration dropdown labels
+#     min options : "Any length" | "15 min+" | "30 min+" | "45 min+" | "1 hour+"
+#     max options : "Up to 30 min" | "Up to 45 min" | "Up to 1 hour" | "Any length"
+#   oldest_date → "Any Date" | "1900" | "1950" | "1970" | "1980" | "1990" | "2000" | "2010" | "2015" | "2020"
+#   recent_date → "Any Date" | "Up to Today" | "2030" | "2025" | "2024" | "2023" | "2020" | "2015" | "2010"
+#   content_rating → "Kids" | "Family" | "Teen" | "Mature" | "All"
+#
+# TMDB genre ID reference:
+#   Action=28  Adventure=12  Animation=16  Comedy=35  Crime=80
+#   Documentary=99  Drama=18  Family=10751  Fantasy=14  History=36
+#   Horror=27  Music=10402  Mystery=9648  Romance=10749  Sci-Fi=878
+#   Thriller=53  War=10752  Western=37
+
+shot_sequence: |
+  01 Account creation — user goes through the full signup and onboarding flow,
+     selects niche genres during setup
+  02 Search — open search, find a niche title, view as Post and like it,
+     find a second title, view as Trailer and like it
+  03 Home feed — navigate to home, pull to refresh, scroll 10 posts (3s per card)
+  04 Not interested — swipe away the worst-match post within those first 10
+     (logcat picks the target by lowest genre overlap / rating×popularity)
+  05 10 more posts — continue scrolling the sharpened feed
+  06 Explore feed — switch to explore tab, scroll 5 trailers, pull to refresh,
+     scroll 5 more trailers
+  07 Account deletion — navigate to settings and delete the account
+
+niches:
+
+  # ── CLUSTER 1: CORE AESTHETIC & GENRE (01–15) ──────────────────────────────
+
+  - id: 1
+    name: "Neon-Soaked Cyberpunk"
+    slug: neon_cyberpunk
+    cluster: "Core Aesthetic & Genre"
+    description: "Rain-slick megacities, chrome and neon, corporations bigger than governments."
+    genre_prompt: "Neon-Soaked Cyberpunk"
+    target_genre_ids: [878, 53, 28]
+    settings:
+      genres_enable: [Science Fiction, Thriller, Action]
+      genres_avoid: [Family, Romance]
+      decades: ["1980s", "2015-present"]
+      runtime: "90-140 min"
+      rating: "15/R"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "1980"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Blade Runner 2049",       view: post}
+      - {query: "Cyberpunk Edgerunners",   view: trailer}
+    posts_to_like:
+      - "Post breaking down the neon-and-rain lighting in Blade Runner 2049"
+      - "Clip of the alley knife-fight choreography from Cyberpunk: Edgerunners"
+      - "Post walking through the rooftop hacking sequence in Mr. Robot"
+      - "Clip of the tech-noir chase from the original The Matrix"
+    trailers:
+      - "Blade Runner 2049 — official trailer"
+      - "Cyberpunk: Edgerunners — official Netflix trailer"
+      - "Akira (1988) — restoration trailer"
+
+  - id: 2
+    name: "Cozy Autumn Witchcore"
+    slug: cozy_witchcore
+    cluster: "Core Aesthetic & Genre"
+    description: "Candlelit kitchens, falling leaves, spellbooks passed down through generations."
+    genre_prompt: "Cozy Autumn Witchcore"
+    target_genre_ids: [14, 35, 18]
+    settings:
+      genres_enable: [Fantasy, Comedy, Drama]
+      genres_avoid: [Horror, Action]
+      decades: ["1990s-2000s", "recent"]
+      runtime: "90-110 min"
+      rating: "PG/PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "1990"
+      recent_date: "Up to Today"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Practical Magic",                    view: post}
+      - {query: "Chilling Adventures of Sabrina",     view: trailer}
+    posts_to_like:
+      - "Post on the kitchen-and-garden aesthetic in Practical Magic"
+      - "Clip of the Spellman house set design from Chilling Adventures of Sabrina"
+      - "Cozy-autumn b-roll edit from Gilmore Girls"
+      - "Clip of the attic spellcasting scene from Hocus Pocus"
+    trailers:
+      - "Practical Magic — official trailer"
+      - "Hocus Pocus — official trailer"
+      - "Chilling Adventures of Sabrina, Part 1 — official trailer"
+
+  - id: 3
+    name: "Gritty Tactical Military"
+    slug: tactical_military
+    cluster: "Core Aesthetic & Genre"
+    description: "Radio chatter, dust and diesel, operations that live or die on a two-second decision."
+    genre_prompt: "Gritty Tactical Military"
+    target_genre_ids: [10752, 28, 18]
+    settings:
+      genres_enable: [War, Action, Drama]
+      genres_avoid: [Comedy, Animation]
+      decades: ["2000s-present"]
+      runtime: "120-170 min"
+      rating: "R/TV-MA"
+    prefs:
+      min_movie: "2 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "2000"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Black Hawk Down",   view: post}
+      - {query: "Sicario",           view: trailer}
+    posts_to_like:
+      - "Post breaking down the Omaha Beach sequence in Saving Private Ryan"
+      - "Clip on the tactical realism of the border ambush in Sicario"
+      - "Post on the squad-briefing scene from Generation Kill"
+      - "Clip of the rooftop extraction in Black Hawk Down"
+    trailers:
+      - "Black Hawk Down — official trailer"
+      - "Sicario — official trailer"
+      - "Generation Kill — official HBO trailer"
+
+  - id: 4
+    name: "Dark Academia Gothic Mystery"
+    slug: dark_academia
+    cluster: "Core Aesthetic & Genre"
+    description: "Ivy-covered libraries, secret societies, a body found after midterms."
+    genre_prompt: "Dark Academia Gothic Mystery"
+    target_genre_ids: [9648, 18, 53]
+    settings:
+      genres_enable: [Mystery, Drama, Thriller]
+      genres_avoid: [Broad Comedy, Family]
+      decades: ["any, prestige-weighted"]
+      runtime: "100-140 min"
+      rating: "PG-13/TV-14"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Dead Poets Society",   view: post}
+      - {query: "Wednesday",            view: trailer}
+    posts_to_like:
+      - "Post tracking the library cinematography in Dead Poets Society"
+      - "Clip on the Nevermore Academy set design from Wednesday"
+      - "Post breaking down the Beat-poet campus scenes in Kill Your Darlings"
+      - "Clip of a moody rain-on-windows study-hall b-roll edit"
+    trailers:
+      - "Dead Poets Society — official trailer"
+      - "Wednesday, Season 1 — official Netflix trailer"
+      - "Kill Your Darlings — official trailer"
+
+  - id: 5
+    name: "A24 Elevated Horror"
+    slug: a24_horror
+    cluster: "Core Aesthetic & Genre"
+    description: "Dread that builds for ninety minutes and lands in one unbearable final shot."
+    genre_prompt: "A24 Elevated Horror"
+    target_genre_ids: [27, 18, 9648]
+    settings:
+      genres_enable: [Horror, Drama, Mystery]
+      genres_avoid: [Comedy, Action]
+      decades: ["2010s-present"]
+      runtime: "90-120 min"
+      rating: "R"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "2010"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Hereditary",   view: post}
+      - {query: "Midsommar",    view: trailer}
+    posts_to_like:
+      - "Post analyzing the final shot of Hereditary"
+      - "Clip on the natural-light sound design in The Witch"
+      - "Post on the slow-zoom daylight-horror technique in Midsommar"
+      - "Clip of the ambient dread building in Talk to Me"
+    trailers:
+      - "Hereditary — official trailer"
+      - "Midsommar — official trailer"
+      - "The Witch — official trailer"
+
+  - id: 6
+    name: "Y2K Rom-Com Nostalgia"
+    slug: y2k_romcom
+    cluster: "Core Aesthetic & Genre"
+    description: "Flip phones, needle-drop soundtracks, a makeover montage that solves everything."
+    genre_prompt: "Y2K Rom-Com Nostalgia"
+    target_genre_ids: [10749, 35]
+    settings:
+      genres_enable: [Romance, Comedy]
+      genres_avoid: [Horror, War]
+      decades: ["1998-2009"]
+      runtime: "90-110 min"
+      rating: "PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "1990"
+      recent_date: "2010"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "10 Things I Hate About You",   view: post}
+      - {query: "Legally Blonde",               view: trailer}
+    posts_to_like:
+      - "Post on the makeover-montage edit from The Princess Diaries"
+      - "Clip of the soundtrack needle-drop in 10 Things I Hate About You"
+      - "Post breaking down the courtroom banter in Legally Blonde"
+      - "Clip of the rooftop confession scene in 13 Going on 30"
+    trailers:
+      - "10 Things I Hate About You — official trailer"
+      - "Legally Blonde — official trailer"
+      - "13 Going on 30 — official trailer"
+
+  - id: 7
+    name: "Giallo & Grindhouse Slasher Revival"
+    slug: giallo_grindhouse
+    cluster: "Core Aesthetic & Genre"
+    description: "Saturated primary-color lighting, a killer's POV, a score that won't let you breathe."
+    genre_prompt: "Giallo and Grindhouse Horror"
+    target_genre_ids: [27, 53, 9648]
+    settings:
+      genres_enable: [Horror, Thriller, Mystery]
+      genres_avoid: [Family, Romance]
+      decades: ["1970s-80s", "2020s revival"]
+      runtime: "80-105 min"
+      rating: "R"
+    prefs:
+      min_movie: "1 hour+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "1970"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Suspiria",      view: post}
+      - {query: "Halloween",     view: trailer}
+    posts_to_like:
+      - "Post breaking down the color-gel lighting in Suspiria (1977)"
+      - "Clip on the practical effects in Halloween (1978)"
+      - "Post on the needle-drop kill scene in X (2022)"
+      - "Clip of the black-gloved-killer POV shots in Deep Red"
+    trailers:
+      - "Suspiria (1977) — restoration trailer"
+      - "Halloween (1978) — official trailer"
+      - "X (2022) — official trailer"
+
+  - id: 8
+    name: "Epic High Fantasy & Sword-and-Sorcery"
+    slug: epic_fantasy
+    cluster: "Core Aesthetic & Genre"
+    description: "Kingdoms at war, dragons over the horizon, a map that takes three books to cross."
+    genre_prompt: "Epic High Fantasy"
+    target_genre_ids: [14, 12, 28]
+    settings:
+      genres_enable: [Fantasy, Adventure, Action]
+      genres_avoid: [Modern Comedy]
+      decades: ["2000s-present"]
+      runtime: "150-220 min"
+      rating: "PG-13/TV-MA"
+    prefs:
+      min_movie: "2 hours+"
+      max_movie: "Up to 4 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "2000"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Lord of the Rings Fellowship",   view: post}
+      - {query: "House of the Dragon",            view: trailer}
+    posts_to_like:
+      - "Post breaking down the Helm's Deep battle choreography in The Two Towers"
+      - "Clip of the dragon flight sequence from House of the Dragon"
+      - "Post on the coronation scene from The Return of the King"
+      - "Clip of the sweeping-landscape b-roll from The Witcher"
+    trailers:
+      - "The Lord of the Rings: The Fellowship of the Ring — official trailer"
+      - "House of the Dragon — official trailer"
+      - "The Witcher, Season 1 — official trailer"
+
+  - id: 9
+    name: "Rain-Soaked Neo-Noir Detective"
+    slug: neo_noir
+    cluster: "Core Aesthetic & Genre"
+    description: "A city that never dries out, a case that was never really closed."
+    genre_prompt: "Rain-Soaked Neo-Noir Detective"
+    target_genre_ids: [80, 9648, 53]
+    settings:
+      genres_enable: [Crime, Mystery, Thriller]
+      genres_avoid: [Comedy, Family]
+      decades: ["1990s-present"]
+      runtime: "110-150 min"
+      rating: "R"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "1990"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Se7en",           view: post}
+      - {query: "True Detective",  view: trailer}
+    posts_to_like:
+      - "Post on the rain-slicked-street cinematography in Se7en"
+      - "Clip of Rust Cohle's monologue from True Detective, Season 1"
+      - "Post breaking down the neon-reflection shots in Blade Runner"
+      - "Clip of the interrogation-room scene in Zodiac"
+    trailers:
+      - "Se7en — official trailer"
+      - "True Detective, Season 1 — official HBO trailer"
+      - "Zodiac — official trailer"
+
+  - id: 10
+    name: "Slick Heist & Con-Artist Capers"
+    slug: heist_capers
+    cluster: "Core Aesthetic & Genre"
+    description: "A plan explained in one clean montage, then broken apart to show how it really went."
+    genre_prompt: "Slick Heist and Con-Artist Capers"
+    target_genre_ids: [80, 35, 53]
+    settings:
+      genres_enable: [Crime, Comedy, Thriller]
+      genres_avoid: [Horror]
+      decades: ["2000s-present"]
+      runtime: "100-130 min"
+      rating: "PG-13/R"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "2000"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Oceans Eleven",     view: post}
+      - {query: "Inside Man",        view: trailer}
+    posts_to_like:
+      - "Post breaking down the vault-cracking sequence in Ocean's Eleven"
+      - "Clip of the 'reveal the con' edit from Now You See Me"
+      - "Post on the slow-motion team walk in Ocean's Eight"
+      - "Clip of the plan-briefing montage in Inside Man"
+    trailers:
+      - "Ocean's Eleven (2001) — official trailer"
+      - "Now You See Me — official trailer"
+      - "Inside Man — official trailer"
+
+  - id: 11
+    name: "Kaiju & Monster Mayhem"
+    slug: kaiju_monster
+    cluster: "Core Aesthetic & Genre"
+    description: "Scale for the sake of scale — a skyline as the punching bag."
+    genre_prompt: "Kaiju and Monster Mayhem"
+    target_genre_ids: [878, 28, 27]
+    settings:
+      genres_enable: [Science Fiction, Action, Horror]
+      genres_avoid: [Romance]
+      decades: ["1950s-70s", "2010s revival"]
+      runtime: "100-140 min"
+      rating: "PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "1950"
+      recent_date: "Up to Today"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Godzilla",     view: post}
+      - {query: "Pacific Rim",  view: trailer}
+    posts_to_like:
+      - "Post breaking down the city-destruction sequence in Godzilla (2014)"
+      - "Clip of the monster reveal in Shin Godzilla"
+      - "Post on the scale-establishing shots in Pacific Rim"
+      - "Clip of the rampage montage in Kong: Skull Island"
+    trailers:
+      - "Godzilla (2014) — official trailer"
+      - "Pacific Rim — official trailer"
+      - "Shin Godzilla — official trailer"
+
+  - id: 12
+    name: "Mecha & Space Opera Sci-Fi"
+    slug: mecha_space_opera
+    cluster: "Core Aesthetic & Genre"
+    description: "Cockpit HUDs, fleet formations, a war that spans three star systems."
+    genre_prompt: "Mecha and Space Opera Sci-Fi"
+    target_genre_ids: [878, 16, 28]
+    settings:
+      genres_enable: [Science Fiction, Animation, Action]
+      genres_avoid: [Rom-Com]
+      decades: ["any"]
+      runtime: "100-150 min"
+      rating: "PG-13/TV-14"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "The Expanse",   view: post}
+      - {query: "Evangelion",    view: trailer}
+    posts_to_like:
+      - "Post breaking down the cockpit-HUD design in Pacific Rim"
+      - "Clip of the fleet space-battle sequence from The Expanse"
+      - "Post on the launch sequence in Neon Genesis Evangelion"
+      - "Clip of the lightspeed jump in the original Star Wars"
+    trailers:
+      - "The Expanse — official trailer"
+      - "Evangelion: 3.0+1.0 — official trailer"
+      - "Star Wars: A New Hope — 4K restoration trailer"
+
+  - id: 13
+    name: "Vampire Gothic Romance"
+    slug: vampire_romance
+    cluster: "Core Aesthetic & Genre"
+    description: "Candlelight, velvet, a centuries-old ache dressed up as desire."
+    genre_prompt: "Vampire Gothic Romance"
+    target_genre_ids: [10749, 14, 27]
+    settings:
+      genres_enable: [Romance, Fantasy, Horror]
+      genres_avoid: [Comedy]
+      decades: ["1990s-2010s"]
+      runtime: "100-130 min"
+      rating: "PG-13/R"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "1990"
+      recent_date: "2020"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Bram Stokers Dracula",        view: post}
+      - {query: "Interview with the Vampire",  view: trailer}
+    posts_to_like:
+      - "Post on the ballroom-dance scene in Bram Stoker's Dracula"
+      - "Clip of the moonlit-forest scene from Twilight"
+      - "Post breaking down the candlelit monologue in Interview with the Vampire"
+      - "Clip of the slow-motion nightclub scene in Only Lovers Left Alive"
+    trailers:
+      - "Bram Stoker's Dracula (1992) — official trailer"
+      - "Interview with the Vampire (1994) — official trailer"
+      - "Only Lovers Left Alive — official trailer"
+
+  - id: 14
+    name: "Post-Apocalyptic Survival Grit"
+    slug: post_apocalyptic
+    cluster: "Core Aesthetic & Genre"
+    description: "Ash on the windshield, a supply run that goes wrong, one working generator left in the world."
+    genre_prompt: "Post-Apocalyptic Survival"
+    target_genre_ids: [18, 878, 53]
+    settings:
+      genres_enable: [Drama, Science Fiction, Thriller]
+      genres_avoid: [Comedy, Musical]
+      decades: ["2000s-present"]
+      runtime: "100-140 min"
+      rating: "R/TV-MA"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "2000"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Mad Max Fury Road",  view: post}
+      - {query: "The Last of Us",     view: trailer}
+    posts_to_like:
+      - "Post breaking down the desert chase in Mad Max: Fury Road"
+      - "Clip of the quiet-survival scene from The Last of Us"
+      - "Post on the ash-fall cinematography in The Road"
+      - "Clip of the supply-run tension scene from The Walking Dead"
+    trailers:
+      - "Mad Max: Fury Road — official trailer"
+      - "The Last of Us — official HBO trailer"
+      - "The Road — official trailer"
+
+  - id: 15
+    name: "Absurdist Mockumentary Cringe Comedy"
+    slug: absurdist_mockumentary
+    cluster: "Core Aesthetic & Genre"
+    description: "Talking-head confessionals, deadpan delivery, a silence that goes on one beat too long."
+    genre_prompt: "Absurdist Mockumentary Comedy"
+    target_genre_ids: [35]
+    settings:
+      genres_enable: [Comedy]
+      genres_avoid: [Horror, War]
+      decades: ["2000s-present"]
+      runtime: "85-100 min / 20-30 min TV"
+      rating: "TV-14/R"
+    prefs:
+      min_movie: "1 hour+"
+      max_movie: "Up to 2 hours"
+      min_tv: "15 min+"
+      max_tv: "Up to 30 min"
+      oldest_date: "2000"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "What We Do in the Shadows",   view: post}
+      - {query: "Parks and Recreation",         view: trailer}
+    posts_to_like:
+      - "Post breaking down a confessional-interview cut from The Office"
+      - "Clip of a deadpan-delivery scene from Parks and Recreation"
+      - "Post on the chaotic improv in Best in Show"
+      - "Clip of a talking-head one-liner from What We Do in the Shadows"
+    trailers:
+      - "What We Do in the Shadows — official trailer"
+      - "Best in Show — official trailer"
+      - "Parks and Recreation — official NBC trailer"
+
+  # ── CLUSTER 2: FAMILY, KIDS & ANIMATION (16–23) ────────────────────────────
+
+  - id: 16
+    name: "Wholesome Family Animation Adventure"
+    slug: wholesome_animation
+    cluster: "Family, Kids & Animation"
+    description: "A heartfelt short film disguised as a feature, built for every age in the room."
+    genre_prompt: "Wholesome Family Animation"
+    target_genre_ids: [16, 10751, 12]
+    settings:
+      genres_enable: [Animation, Family, Adventure]
+      genres_avoid: [Horror, R-rated Comedy]
+      decades: ["2000s-present"]
+      runtime: "85-105 min"
+      rating: "G/PG"
+    prefs:
+      min_movie: "1 hour+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "2000"
+      recent_date: "Up to Today"
+      content_rating: "Family"
+    search_terms:
+      - {query: "Up",     view: post}
+      - {query: "Coco",   view: trailer}
+    posts_to_like:
+      - "Post breaking down the wordless opening sequence in Up"
+      - "Clip on the color-script design behind Inside Out"
+      - "Post on the Land of the Dead world-building in Coco"
+      - "Clip of the flight-training montage in How to Train Your Dragon"
+    trailers:
+      - "Up — official trailer"
+      - "Coco — official trailer"
+      - "How to Train Your Dragon — official trailer"
+
+  - id: 17
+    name: "Saturday Morning Cartoon Nostalgia"
+    slug: saturday_cartoon
+    cluster: "Family, Kids & Animation"
+    description: "Bowl of cereal, remote in hand, a theme song you still know by heart."
+    genre_prompt: "Saturday Morning Cartoon Nostalgia"
+    target_genre_ids: [16, 35, 12]
+    settings:
+      genres_enable: [Animation, Comedy, Adventure]
+      genres_avoid: [Drama, Horror]
+      decades: ["1990s-2000s"]
+      runtime: "20-25 min TV"
+      rating: "TV-Y7/TV-G"
+    prefs:
+      min_movie: "Any length"
+      max_movie: "Any length"
+      min_tv: "Any length"
+      max_tv: "Up to 30 min"
+      oldest_date: "1990"
+      recent_date: "2010"
+      content_rating: "Kids"
+    search_terms:
+      - {query: "Avatar The Last Airbender",   view: post}
+      - {query: "Samurai Jack",                view: trailer}
+    posts_to_like:
+      - "Post on the title-sequence design of Avatar: The Last Airbender"
+      - "Clip of a chase-gag sequence from Dexter's Laboratory"
+      - "Post breaking down the world map of Avatar: The Last Airbender"
+      - "Clip of a classic Looney Tunes short"
+    trailers:
+      - "Avatar: The Last Airbender — official trailer"
+      - "Teenage Mutant Ninja Turtles (2003) — official trailer"
+      - "Samurai Jack — official trailer"
+
+  - id: 18
+    name: "Preschool Gentle Learning Shows"
+    slug: preschool_learning
+    cluster: "Family, Kids & Animation"
+    description: "Soft colors, simple lessons, nothing that will ever raise a small pulse."
+    genre_prompt: "Preschool Gentle Learning"
+    target_genre_ids: [16, 10751]
+    settings:
+      genres_enable: [Animation, Family]
+      genres_avoid: [Anything intense]
+      decades: ["current-weighted"]
+      runtime: "7-11 min TV"
+      rating: "TV-Y"
+    prefs:
+      min_movie: "Any length"
+      max_movie: "Any length"
+      min_tv: "Any length"
+      max_tv: "Up to 30 min"
+      oldest_date: "Any Date"
+      recent_date: "Up to Today"
+      content_rating: "Kids"
+    search_terms:
+      - {query: "Bluey",           view: post}
+      - {query: "Daniel Tiger",    view: trailer}
+    posts_to_like:
+      - "Post on the color-palette design of Bluey"
+      - "Clip of a gentle-lesson episode from Daniel Tiger's Neighborhood"
+      - "Post on the stop-motion charm of Shaun the Sheep"
+      - "Clip of a sing-along segment from Bluey"
+    trailers:
+      - "Bluey — official trailer"
+      - "Daniel Tiger's Neighborhood — official trailer"
+      - "Shaun the Sheep — official trailer"
+
+  - id: 19
+    name: "Kid-Friendly Fantasy Adventure"
+    slug: kid_fantasy
+    cluster: "Family, Kids & Animation"
+    description: "A wardrobe, a letter, a locker — the door to somewhere else is always ordinary."
+    genre_prompt: "Kid-Friendly Fantasy Adventure"
+    target_genre_ids: [14, 10751, 12]
+    settings:
+      genres_enable: [Fantasy, Family, Adventure]
+      genres_avoid: [Horror, Explicit Romance]
+      decades: ["2000s-present"]
+      runtime: "100-150 min"
+      rating: "PG/PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "2000"
+      recent_date: "Up to Today"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Harry Potter",           view: post}
+      - {query: "Chronicles of Narnia",   view: trailer}
+    posts_to_like:
+      - "Post breaking down the Quidditch sequence in Harry Potter and the Sorcerer's Stone"
+      - "Clip of the wardrobe-reveal scene from The Chronicles of Narnia"
+      - "Post on the puzzle-trap design in Percy Jackson & the Olympians"
+      - "Clip of a flying-broomstick scene from Harry Potter"
+    trailers:
+      - "Harry Potter and the Sorcerer's Stone — official trailer"
+      - "The Chronicles of Narnia: The Lion, the Witch and the Wardrobe — official trailer"
+      - "Percy Jackson and the Olympians — official trailer"
+
+  - id: 20
+    name: "Stop-Motion Craft Animation"
+    slug: stop_motion
+    cluster: "Family, Kids & Animation"
+    description: "You can see the fingerprints in the clay, and that's the whole point."
+    genre_prompt: "Stop-Motion Craft Animation"
+    target_genre_ids: [16, 14, 35]
+    settings:
+      genres_enable: [Animation, Fantasy, Comedy]
+      genres_avoid: [Live-Action]
+      decades: ["any"]
+      runtime: "80-100 min"
+      rating: "PG"
+    prefs:
+      min_movie: "1 hour+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Family"
+    search_terms:
+      - {query: "Coraline",          view: post}
+      - {query: "Wallace and Gromit", view: trailer}
+    posts_to_like:
+      - "Post on the puppet-texture detail in Wallace & Gromit: The Curse of the Were-Rabbit"
+      - "Clip of the set-design reveal in Coraline"
+      - "Post breaking down the stop-motion dance number in Corpse Bride"
+      - "Clip of a claymation chase scene from Chicken Run"
+    trailers:
+      - "Coraline — official trailer"
+      - "Wallace & Gromit: The Curse of the Were-Rabbit — official trailer"
+      - "Corpse Bride — official trailer"
+
+  - id: 21
+    name: "Adult Animated Satire"
+    slug: adult_animation
+    cluster: "Family, Kids & Animation"
+    description: "Cartoon logic used to say something the show couldn't say straight."
+    genre_prompt: "Adult Animated Satire"
+    target_genre_ids: [16, 35, 18]
+    settings:
+      genres_enable: [Animation, Comedy, Drama]
+      genres_avoid: [Family, G-rated]
+      decades: ["2010s-present"]
+      runtime: "22-45 min TV"
+      rating: "TV-MA"
+    prefs:
+      min_movie: "Any length"
+      max_movie: "Any length"
+      min_tv: "Any length"
+      max_tv: "Up to 45 min"
+      oldest_date: "2010"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "BoJack Horseman",   view: post}
+      - {query: "Rick and Morty",    view: trailer}
+    posts_to_like:
+      - "Post breaking down the single-take underwater episode of BoJack Horseman"
+      - "Clip of an interdimensional-portal gag from Rick and Morty"
+      - "Post on the visual-metaphor style in BoJack Horseman"
+      - "Clip of a deadpan cutaway gag from Family Guy"
+    trailers:
+      - "BoJack Horseman — official trailer"
+      - "Rick and Morty — official trailer"
+      - "Big Mouth — official trailer"
+
+  - id: 22
+    name: "Animated Musical Spectacle"
+    slug: animated_musical
+    cluster: "Family, Kids & Animation"
+    description: "A number so big the whole plot pauses to let it happen."
+    genre_prompt: "Animated Musical Spectacle"
+    target_genre_ids: [16, 10402, 10751]
+    settings:
+      genres_enable: [Animation, Musical, Family]
+      genres_avoid: [Horror]
+      decades: ["1990s", "2010s-present"]
+      runtime: "90-110 min"
+      rating: "G/PG"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "1990"
+      recent_date: "Up to Today"
+      content_rating: "Family"
+    search_terms:
+      - {query: "Frozen",    view: post}
+      - {query: "Encanto",   view: trailer}
+    posts_to_like:
+      - "Post breaking down the staging of 'Let It Go' in Frozen"
+      - "Clip of the ballroom sequence in Beauty and the Beast"
+      - "Post on the color design behind Encanto's musical numbers"
+      - "Clip of the 'Friend Like Me' sequence from Aladdin"
+    trailers:
+      - "Frozen — official trailer"
+      - "Beauty and the Beast (1991) — official trailer"
+      - "Encanto — official trailer"
+
+  - id: 23
+    name: "Superhero Team-Up Blockbuster"
+    slug: superhero_blockbuster
+    cluster: "Family, Kids & Animation"
+    description: "Every hero's storyline collides in one shot, right before everything explodes."
+    genre_prompt: "Superhero Team-Up Blockbuster"
+    target_genre_ids: [28, 878, 12]
+    settings:
+      genres_enable: [Action, Science Fiction, Adventure]
+      genres_avoid: [Slow Drama]
+      decades: ["2010s-present"]
+      runtime: "130-180 min"
+      rating: "PG-13"
+    prefs:
+      min_movie: "2 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "2010"
+      recent_date: "Up to Today"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Avengers Endgame",   view: post}
+      - {query: "The Dark Knight",    view: trailer}
+    posts_to_like:
+      - "Post breaking down the airport battle choreography in Captain America: Civil War"
+      - "Clip of the portal-arrival sequence in Avengers: Endgame"
+      - "Post on the practical stunt work in The Dark Knight"
+      - "Clip of the 'assemble' one-take shot from The Avengers"
+    trailers:
+      - "The Avengers (2012) — official trailer"
+      - "Avengers: Endgame — official trailer"
+      - "The Dark Knight — official trailer"
+
+  # ── CLUSTER 3: ANIME (24–28) ────────────────────────────────────────────────
+
+  - id: 24
+    name: "Shonen Action Anime Power-Ups"
+    slug: shonen_action
+    cluster: "Anime"
+    description: "The training arc pays off in one frame-perfect power-up."
+    genre_prompt: "Shonen Action Anime"
+    target_genre_ids: [16, 28, 12]
+    settings:
+      genres_enable: [Animation, Action, Adventure]
+      genres_avoid: [Romance-heavy]
+      decades: ["any"]
+      runtime: "22-24 min TV"
+      rating: "TV-14"
+    prefs:
+      min_movie: "Any length"
+      max_movie: "Any length"
+      min_tv: "Any length"
+      max_tv: "Up to 30 min"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Demon Slayer",      view: post}
+      - {query: "Jujutsu Kaisen",    view: trailer}
+    posts_to_like:
+      - "Post breaking down the animation quality of the Mugen Train fight in Demon Slayer"
+      - "Clip of a power-up transformation from Dragon Ball Z"
+      - "Post on the choreography of the Naruto-vs-Sasuke finale in Naruto Shippuden"
+      - "Clip of a training-arc montage from My Hero Academia"
+    trailers:
+      - "Demon Slayer: Kimetsu no Yaiba — official trailer"
+      - "My Hero Academia — official trailer"
+      - "Jujutsu Kaisen — official trailer"
+
+  - id: 25
+    name: "Studio Ghibli Slice-of-Life Wonder"
+    slug: ghibli_slice_of_life
+    cluster: "Anime"
+    description: "A quiet train ride, a floating castle, a world that doesn't need a villain."
+    genre_prompt: "Studio Ghibli Slice-of-Life Wonder"
+    target_genre_ids: [16, 14, 10751]
+    settings:
+      genres_enable: [Animation, Fantasy, Family]
+      genres_avoid: [Horror, Action-heavy]
+      decades: ["1980s-2010s"]
+      runtime: "90-125 min"
+      rating: "G/PG"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "1980"
+      recent_date: "2020"
+      content_rating: "Family"
+    search_terms:
+      - {query: "Spirited Away",          view: post}
+      - {query: "Howls Moving Castle",    view: trailer}
+    posts_to_like:
+      - "Post breaking down the bathhouse world-building in Spirited Away"
+      - "Clip of the flying-broom scene from Kiki's Delivery Service"
+      - "Post on the forest-spirit design in My Neighbor Totoro"
+      - "Clip of the wind-turbine sequence in The Wind Rises"
+    trailers:
+      - "Spirited Away — official trailer"
+      - "My Neighbor Totoro — official trailer"
+      - "Howl's Moving Castle — official trailer"
+
+  - id: 26
+    name: "Isekai Fantasy Anime Escapism"
+    slug: isekai_fantasy
+    cluster: "Anime"
+    description: "Hit by a truck, wake up in another world, level-up screen included."
+    genre_prompt: "Isekai Fantasy Anime"
+    target_genre_ids: [16, 14, 12]
+    settings:
+      genres_enable: [Animation, Fantasy, Adventure]
+      genres_avoid: [Drama-heavy]
+      decades: ["2010s-present"]
+      runtime: "22-24 min TV"
+      rating: "TV-14"
+    prefs:
+      min_movie: "Any length"
+      max_movie: "Any length"
+      min_tv: "Any length"
+      max_tv: "Up to 30 min"
+      oldest_date: "2010"
+      recent_date: "Up to Today"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Sword Art Online",   view: post}
+      - {query: "Re Zero",            view: trailer}
+    posts_to_like:
+      - "Post breaking down the game-menu UI design in Sword Art Online"
+      - "Clip of the world-reveal scene from Re:Zero − Starting Life in Another World"
+      - "Post on the party-strategy scenes in That Time I Got Reincarnated as a Slime"
+      - "Clip of the tavern-intro scene from KonoSuba"
+    trailers:
+      - "Sword Art Online — official trailer"
+      - "Re:Zero − Starting Life in Another World — official trailer"
+      - "That Time I Got Reincarnated as a Slime — official trailer"
+
+  - id: 27
+    name: "Sports Anime Underdog Grit"
+    slug: sports_anime
+    cluster: "Anime"
+    description: "One more rally, one more set, animated like it's the last play of your life."
+    genre_prompt: "Sports Anime Underdog"
+    target_genre_ids: [16, 18]
+    settings:
+      genres_enable: [Animation, Sport, Drama]
+      genres_avoid: [Fantasy]
+      decades: ["any"]
+      runtime: "22-24 min TV"
+      rating: "TV-14"
+    prefs:
+      min_movie: "Any length"
+      max_movie: "Any length"
+      min_tv: "Any length"
+      max_tv: "Up to 30 min"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Haikyuu",     view: post}
+      - {query: "Blue Lock",   view: trailer}
+    posts_to_like:
+      - "Post breaking down the match-point animation in Haikyuu!!"
+      - "Clip of the training montage from Kuroko's Basketball"
+      - "Post on the rival-team introduction in Blue Lock"
+      - "Clip of the final-set tension sequence from Haikyuu!!"
+    trailers:
+      - "Haikyuu!! — official trailer"
+      - "Blue Lock — official trailer"
+      - "Kuroko's Basketball — official trailer"
+
+  - id: 28
+    name: "Dark Seinen Psychological Anime"
+    slug: dark_seinen
+    cluster: "Anime"
+    description: "A quiet conversation that's actually a chess match for someone's life."
+    genre_prompt: "Dark Seinen Psychological Anime"
+    target_genre_ids: [16, 53, 18]
+    settings:
+      genres_enable: [Animation, Thriller, Drama]
+      genres_avoid: [Family]
+      decades: ["any"]
+      runtime: "22-24 min TV"
+      rating: "TV-MA"
+    prefs:
+      min_movie: "Any length"
+      max_movie: "Any length"
+      min_tv: "Any length"
+      max_tv: "Up to 30 min"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Death Note",        view: post}
+      - {query: "Attack on Titan",   view: trailer}
+    posts_to_like:
+      - "Post breaking down the interrogation scene in Death Note"
+      - "Clip of the Titan-reveal sequence from Attack on Titan"
+      - "Post on the psychological tension in Monster"
+      - "Clip of a tense dialogue standoff from Death Note"
+    trailers:
+      - "Death Note — official trailer"
+      - "Attack on Titan — official trailer"
+      - "Monster — official trailer"
+
+  # ── CLUSTER 4: ROMANCE (29–33) ──────────────────────────────────────────────
+
+  - id: 29
+    name: "Enemies-to-Lovers Slow Burn"
+    slug: enemies_to_lovers
+    cluster: "Romance"
+    description: "They can't stand each other, until the exact moment they can't stand apart."
+    genre_prompt: "Enemies-to-Lovers Slow Burn Romance"
+    target_genre_ids: [10749, 18, 35]
+    settings:
+      genres_enable: [Romance, Drama, Comedy]
+      genres_avoid: [Horror]
+      decades: ["any"]
+      runtime: "100-120 min"
+      rating: "PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Pride and Prejudice",   view: post}
+      - {query: "Bridgerton",            view: trailer}
+    posts_to_like:
+      - "Post breaking down the debate-scene chemistry in Pride & Prejudice"
+      - "Clip of the rivalry-turned-romance arc from The Hating Game"
+      - "Post on the slow-burn tension in Bridgerton"
+      - "Clip of the 'first dance' scene from Pride & Prejudice"
+    trailers:
+      - "Pride & Prejudice (2005) — official trailer"
+      - "Bridgerton — official trailer"
+      - "The Hating Game — official trailer"
+
+  - id: 30
+    name: "K-Drama Style Melodrama Romance"
+    slug: kdrama_melodrama
+    cluster: "Romance"
+    description: "A rain-soaked reunion, a flashback reveal, a score that swells right on cue."
+    genre_prompt: "K-Drama Melodrama Romance"
+    target_genre_ids: [10749, 18]
+    settings:
+      genres_enable: [Romance, Drama]
+      genres_avoid: [Comedy-heavy]
+      decades: ["2010s-present"]
+      runtime: "60-90 min TV"
+      rating: "TV-14"
+    prefs:
+      min_movie: "Any length"
+      max_movie: "Any length"
+      min_tv: "1 hour+"
+      max_tv: "Any length"
+      oldest_date: "2010"
+      recent_date: "Up to Today"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Crash Landing on You",   view: post}
+      - {query: "Goblin",                 view: trailer}
+    posts_to_like:
+      - "Post breaking down the rain-scene cinematography in Crash Landing on You"
+      - "Clip of the flashback-reveal structure from Goblin"
+      - "Post on the slow-motion reunion style of It's Okay to Not Be Okay"
+      - "Clip of a rooftop confession scene from Crash Landing on You"
+    trailers:
+      - "Crash Landing on You — official trailer"
+      - "Goblin — official trailer"
+      - "It's Okay to Not Be Okay — official trailer"
+
+  - id: 31
+    name: "Modern Rom-Com Banter"
+    slug: modern_romcom
+    cluster: "Romance"
+    description: "Two people who talk fast falling for each other faster."
+    genre_prompt: "Modern Rom-Com Banter"
+    target_genre_ids: [10749, 35]
+    settings:
+      genres_enable: [Romance, Comedy]
+      genres_avoid: [Horror, War]
+      decades: ["2015-present"]
+      runtime: "95-115 min"
+      rating: "PG-13/R"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "2015"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "To All the Boys I Loved Before",   view: post}
+      - {query: "Palm Springs",                     view: trailer}
+    posts_to_like:
+      - "Post breaking down the fake-dating trope in Set It Up"
+      - "Clip of the witty dinner-table banter from Palm Springs"
+      - "Post on the chemistry-read style of To All the Boys I've Loved Before"
+      - "Clip of an airport-run scene from a modern rom-com"
+    trailers:
+      - "To All the Boys I've Loved Before — official trailer"
+      - "Set It Up — official trailer"
+      - "Palm Springs — official trailer"
+
+  - id: 32
+    name: "Tragic Doomed Romance Epics"
+    slug: tragic_romance
+    cluster: "Romance"
+    description: "You know how it ends from the first frame, and it still ruins you."
+    genre_prompt: "Tragic Doomed Romance Epic"
+    target_genre_ids: [10749, 18, 10752]
+    settings:
+      genres_enable: [Romance, Drama, War]
+      genres_avoid: [Comedy]
+      decades: ["any"]
+      runtime: "120-180 min"
+      rating: "PG-13/R"
+    prefs:
+      min_movie: "2 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Titanic",       view: post}
+      - {query: "The Notebook",  view: trailer}
+    posts_to_like:
+      - "Post breaking down the ship-bow scene in Titanic"
+      - "Clip of the reunion-in-the-rain scene from The Notebook"
+      - "Post on the score-and-cinematography pairing in Atonement"
+      - "Clip of the goodbye-at-the-station scene in Casablanca"
+    trailers:
+      - "Titanic — official trailer"
+      - "The Notebook — official trailer"
+      - "Atonement — official trailer"
+
+  - id: 33
+    name: "Regency & Period Slow-Burn Romance"
+    slug: regency_romance
+    cluster: "Romance"
+    description: "A hand almost touching another hand is the entire love scene."
+    genre_prompt: "Regency Period Romance"
+    target_genre_ids: [10749, 18]
+    settings:
+      genres_enable: [Romance, Drama]
+      genres_avoid: [Horror, Sci-Fi]
+      decades: ["any (period setting)"]
+      runtime: "100-130 min"
+      rating: "PG/PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Pride and Prejudice 2005",   view: post}
+      - {query: "Emma 2020",                  view: trailer}
+    posts_to_like:
+      - "Post breaking down the hand-flex scene in Pride & Prejudice (2005)"
+      - "Clip of the ballroom-entrance sequence from Bridgerton"
+      - "Post on the letter-writing scenes in Sense and Sensibility"
+      - "Clip of the garden-proposal scene in Emma"
+    trailers:
+      - "Pride & Prejudice (2005) — official trailer"
+      - "Emma. (2020) — official trailer"
+      - "Sense and Sensibility (1995) — official trailer"
+
+  # ── CLUSTER 5: GENRE DEEP-CUTS (34–50) ─────────────────────────────────────
+
+  - id: 34
+    name: "True Crime Docudrama"
+    slug: true_crime
+    cluster: "Genre Deep-Cuts"
+    description: "Archival footage, a re-enactment, a case file that never fully closed."
+    genre_prompt: "True Crime Docudrama"
+    target_genre_ids: [80, 99, 18]
+    settings:
+      genres_enable: [Crime, Documentary, Drama]
+      genres_avoid: [Comedy]
+      decades: ["any"]
+      runtime: "90-120 min / 45-60 min TV"
+      rating: "TV-MA/R"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 2 hours"
+      min_tv: "45 min+"
+      max_tv: "Up to 1 hour"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Making a Murderer",   view: post}
+      - {query: "The Staircase",       view: trailer}
+    posts_to_like:
+      - "Post breaking down the interview lighting in Making a Murderer"
+      - "Clip of the archival-footage courtroom edit from The Staircase"
+      - "Post on the reenactment style of Conversations with a Killer: The Ted Bundy Tapes"
+      - "Clip of a tense interrogation-tape moment from a true-crime series"
+    trailers:
+      - "Making a Murderer — official trailer"
+      - "The Staircase — official trailer"
+      - "Conversations with a Killer: The Ted Bundy Tapes — official trailer"
+
+  - id: 35
+    name: "Courtroom Legal Drama"
+    slug: legal_drama
+    cluster: "Genre Deep-Cuts"
+    description: "Objection. Sustained. The whole case turns on the next sentence."
+    genre_prompt: "Courtroom Legal Drama"
+    target_genre_ids: [18, 80, 53]
+    settings:
+      genres_enable: [Drama, Crime, Thriller]
+      genres_avoid: [Comedy]
+      decades: ["any"]
+      runtime: "100-140 min / 45-60 min TV"
+      rating: "PG-13/TV-14"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "45 min+"
+      max_tv: "Up to 1 hour"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "A Few Good Men",     view: post}
+      - {query: "Better Call Saul",   view: trailer}
+    posts_to_like:
+      - "Post breaking down the closing-argument scene in A Few Good Men"
+      - "Clip of a cross-examination sequence from Better Call Saul"
+      - "Post on the jury-room tension in 12 Angry Men"
+      - "Clip of the 'you can't handle the truth' scene from A Few Good Men"
+    trailers:
+      - "A Few Good Men — official trailer"
+      - "12 Angry Men — official trailer"
+      - "Better Call Saul — official trailer"
+
+  - id: 36
+    name: "Sports Underdog Triumph"
+    slug: sports_underdog
+    cluster: "Genre Deep-Cuts"
+    description: "Down by two, no time left, and you're standing up in your living room."
+    genre_prompt: "Sports Underdog Triumph"
+    target_genre_ids: [18]
+    settings:
+      genres_enable: [Sport, Drama]
+      genres_avoid: [Horror]
+      decades: ["any"]
+      runtime: "110-140 min"
+      rating: "PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Rocky",               view: post}
+      - {query: "Remember the Titans", view: trailer}
+    posts_to_like:
+      - "Post breaking down the locker-room speech in Remember the Titans"
+      - "Clip of the training-montage editing in Rocky"
+      - "Post on the final-race sequence in Rocky"
+      - "Clip of the championship-game finale from Friday Night Lights"
+    trailers:
+      - "Rocky — official trailer"
+      - "Remember the Titans — official trailer"
+      - "Friday Night Lights — official trailer"
+
+  - id: 37
+    name: "Road Trip Coming-of-Age"
+    slug: road_trip_coming_of_age
+    cluster: "Genre Deep-Cuts"
+    description: "A broken-down van, a mismatched family, a destination that stops mattering by the third act."
+    genre_prompt: "Road Trip Coming-of-Age"
+    target_genre_ids: [18, 12, 35]
+    settings:
+      genres_enable: [Drama, Adventure, Comedy]
+      genres_avoid: [Horror]
+      decades: ["any"]
+      runtime: "95-115 min"
+      rating: "PG-13/R"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Little Miss Sunshine",              view: post}
+      - {query: "The Perks of Being a Wallflower",  view: trailer}
+    posts_to_like:
+      - "Post breaking down the road-trip soundtrack needle-drops in Little Miss Sunshine"
+      - "Clip of the diner-scene dialogue from Nebraska"
+      - "Post on the ensemble-cast dynamic in Little Miss Sunshine"
+      - "Clip of the finish-line dance scene from Little Miss Sunshine"
+    trailers:
+      - "Little Miss Sunshine — official trailer"
+      - "Nebraska — official trailer"
+      - "The Perks of Being a Wallflower — official trailer"
+
+  - id: 38
+    name: "Musical Biopic Spectacle"
+    slug: musical_biopic
+    cluster: "Genre Deep-Cuts"
+    description: "The concert scene the whole film has been building to, played almost in full."
+    genre_prompt: "Musical Biopic Spectacle"
+    target_genre_ids: [10402, 18, 36]
+    settings:
+      genres_enable: [Music, Drama, Biography]
+      genres_avoid: [Horror]
+      decades: ["any"]
+      runtime: "120-150 min"
+      rating: "PG-13/R"
+    prefs:
+      min_movie: "2 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Bohemian Rhapsody",   view: post}
+      - {query: "Rocketman",           view: trailer}
+    posts_to_like:
+      - "Post breaking down the Live Aid recreation in Bohemian Rhapsody"
+      - "Clip of the concert-stage lighting sequence from Rocketman"
+      - "Post on the vocal-performance editing in Elvis"
+      - "Clip of the recording-studio scene in Bohemian Rhapsody"
+    trailers:
+      - "Bohemian Rhapsody — official trailer"
+      - "Rocketman — official trailer"
+      - "Elvis — official trailer"
+
+  - id: 39
+    name: "Western Frontier Grit"
+    slug: western_grit
+    cluster: "Genre Deep-Cuts"
+    description: "Dust, silence, and a standoff that takes four minutes to actually happen."
+    genre_prompt: "Western Frontier Grit"
+    target_genre_ids: [37, 18, 28]
+    settings:
+      genres_enable: [Western, Drama, Action]
+      genres_avoid: [Comedy, Sci-Fi]
+      decades: ["any"]
+      runtime: "110-160 min"
+      rating: "R"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "The Good the Bad and the Ugly",   view: post}
+      - {query: "Django Unchained",                view: trailer}
+    posts_to_like:
+      - "Post breaking down the standoff tension in The Good, the Bad and the Ugly"
+      - "Clip of the landscape cinematography in No Country for Old Men"
+      - "Post on the dialogue pacing in Yellowstone"
+      - "Clip of the duel sequence from Django Unchained"
+    trailers:
+      - "The Good, the Bad and the Ugly — official trailer"
+      - "No Country for Old Men — official trailer"
+      - "Django Unchained — official trailer"
+
+  - id: 40
+    name: "Samurai & Wuxia Martial Arts"
+    slug: samurai_wuxia
+    cluster: "Genre Deep-Cuts"
+    description: "Wire-work and steel, choreographed like a duet."
+    genre_prompt: "Samurai and Wuxia Martial Arts"
+    target_genre_ids: [28, 12, 18]
+    settings:
+      genres_enable: [Action, Adventure, Drama]
+      genres_avoid: [Comedy]
+      decades: ["any"]
+      runtime: "100-140 min"
+      rating: "PG-13/R"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Crouching Tiger Hidden Dragon",   view: post}
+      - {query: "House of Flying Daggers",         view: trailer}
+    posts_to_like:
+      - "Post breaking down the sword choreography in Crouching Tiger, Hidden Dragon"
+      - "Clip of the rooftop wire-work fight from Crouching Tiger, Hidden Dragon"
+      - "Post on the composition style of Seven Samurai"
+      - "Clip of the courtyard duel from House of Flying Daggers"
+    trailers:
+      - "Crouching Tiger, Hidden Dragon — official trailer"
+      - "House of Flying Daggers — official trailer"
+      - "Seven Samurai — restoration trailer"
+
+  - id: 41
+    name: "Spy Espionage Globe-Trotting"
+    slug: spy_espionage
+    cluster: "Genre Deep-Cuts"
+    description: "A gadget briefing, a rooftop chase, a passport with a name that isn't real."
+    genre_prompt: "Spy Espionage Globe-Trotting"
+    target_genre_ids: [28, 53, 12]
+    settings:
+      genres_enable: [Action, Thriller, Adventure]
+      genres_avoid: [Family]
+      decades: ["any"]
+      runtime: "120-150 min"
+      rating: "PG-13"
+    prefs:
+      min_movie: "2 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Mission Impossible Fallout",   view: post}
+      - {query: "Casino Royale",                view: trailer}
+    posts_to_like:
+      - "Post breaking down the practical-stunt car chase in Mission: Impossible – Fallout"
+      - "Clip of the gadget-reveal scene from a James Bond film"
+      - "Post on the hand-to-hand fight choreography in Casino Royale"
+      - "Clip of the rooftop chase sequence from Mission: Impossible"
+    trailers:
+      - "Mission: Impossible – Fallout — official trailer"
+      - "Casino Royale (2006) — official trailer"
+      - "Skyfall — official trailer"
+
+  - id: 42
+    name: "Body-Horror Unease"
+    slug: body_horror
+    cluster: "Genre Deep-Cuts"
+    description: "The moment the human body stops behaving like one."
+    genre_prompt: "Body-Horror Unease"
+    target_genre_ids: [27, 878]
+    settings:
+      genres_enable: [Horror, Science Fiction]
+      genres_avoid: [Family, Comedy]
+      decades: ["any"]
+      runtime: "90-120 min"
+      rating: "R"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "The Fly",    view: post}
+      - {query: "The Thing",  view: trailer}
+    posts_to_like:
+      - "Post breaking down the transformation effects in The Fly"
+      - "Clip of the practical creature-effects reveal from The Thing"
+      - "Post on the unsettling sound design in The Substance"
+      - "Clip of the mutation scene in The Fly"
+    trailers:
+      - "The Fly (1986) — official trailer"
+      - "The Thing (1982) — official trailer"
+      - "The Substance — official trailer"
+
+  - id: 43
+    name: "Found-Footage Horror"
+    slug: found_footage
+    cluster: "Genre Deep-Cuts"
+    description: "The camera keeps rolling long after it should have been dropped."
+    genre_prompt: "Found-Footage Horror"
+    target_genre_ids: [27, 53, 9648]
+    settings:
+      genres_enable: [Horror, Thriller, Mystery]
+      genres_avoid: [Family]
+      decades: ["1999-present"]
+      runtime: "80-100 min"
+      rating: "R"
+    prefs:
+      min_movie: "1 hour+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "1990"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "The Blair Witch Project",   view: post}
+      - {query: "Paranormal Activity",       view: trailer}
+    posts_to_like:
+      - "Post breaking down the tent-scene tension in The Blair Witch Project"
+      - "Clip of the attic night-vision scene from Paranormal Activity"
+      - "Post on the shaky-cam realism in Cloverfield"
+      - "Clip of the 'what was that' moment from Paranormal Activity"
+    trailers:
+      - "The Blair Witch Project — official trailer"
+      - "Paranormal Activity — official trailer"
+      - "Cloverfield — official trailer"
+
+  - id: 44
+    name: "Psychological Mind-Bender Thriller"
+    slug: psychological_thriller
+    cluster: "Genre Deep-Cuts"
+    description: "The floor folds up into the ceiling and somehow that's the least confusing part."
+    genre_prompt: "Psychological Mind-Bender Thriller"
+    target_genre_ids: [53, 9648, 878]
+    settings:
+      genres_enable: [Thriller, Mystery, Science Fiction]
+      genres_avoid: [Comedy]
+      decades: ["any"]
+      runtime: "110-150 min"
+      rating: "R/PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Inception",       view: post}
+      - {query: "Shutter Island",  view: trailer}
+    posts_to_like:
+      - "Post breaking down the hallway-rotation scene in Inception"
+      - "Clip of the twist-reveal edit from Shutter Island"
+      - "Post on the reverse timeline structure of Memento"
+      - "Clip of the spinning-top ambiguous ending in Inception"
+    trailers:
+      - "Inception — official trailer"
+      - "Shutter Island — official trailer"
+      - "Memento — official trailer"
+
+  - id: 45
+    name: "Political Conspiracy Thriller"
+    slug: political_conspiracy
+    cluster: "Genre Deep-Cuts"
+    description: "A parking garage, an anonymous source, a story that could bring down the whole building."
+    genre_prompt: "Political Conspiracy Thriller"
+    target_genre_ids: [53, 18, 80]
+    settings:
+      genres_enable: [Thriller, Drama, Crime]
+      genres_avoid: [Comedy]
+      decades: ["any"]
+      runtime: "110-140 min"
+      rating: "R/PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "All the Presidents Men",   view: post}
+      - {query: "Zero Dark Thirty",         view: trailer}
+    posts_to_like:
+      - "Post breaking down the newsroom-tension scene in All the President's Men"
+      - "Clip of the wiretap-reveal sequence from The Conversation"
+      - "Post on the pacing of the raid sequence in Zero Dark Thirty"
+      - "Clip of the parking-garage informant scene in All the President's Men"
+    trailers:
+      - "All the President's Men — official trailer"
+      - "Zero Dark Thirty — official trailer"
+      - "The Conversation — official trailer"
+
+  - id: 46
+    name: "Survival Nature Disaster"
+    slug: survival_disaster
+    cluster: "Genre Deep-Cuts"
+    description: "The wilderness doesn't hate you — it just isn't paying attention."
+    genre_prompt: "Survival Nature Disaster"
+    target_genre_ids: [12, 18, 53]
+    settings:
+      genres_enable: [Adventure, Drama, Thriller]
+      genres_avoid: [Comedy]
+      decades: ["any"]
+      runtime: "100-140 min"
+      rating: "PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Everest",      view: post}
+      - {query: "Life of Pi",   view: trailer}
+    posts_to_like:
+      - "Post breaking down the avalanche-escape sequence in Everest"
+      - "Clip of the raft-capsizing scene from Life of Pi"
+      - "Post on the practical-effects storm sequence in The Perfect Storm"
+      - "Clip of the tiger-boat standoff scene from Life of Pi"
+    trailers:
+      - "Everest — official trailer"
+      - "Life of Pi — official trailer"
+      - "The Perfect Storm — official trailer"
+
+  - id: 47
+    name: "Time-Loop Sci-Fi Puzzle"
+    slug: time_loop_scifi
+    cluster: "Genre Deep-Cuts"
+    description: "Same day, same alarm clock, a completely different plan this time."
+    genre_prompt: "Time-Loop Sci-Fi Puzzle"
+    target_genre_ids: [878, 35, 9648]
+    settings:
+      genres_enable: [Science Fiction, Comedy, Mystery]
+      genres_avoid: [Horror]
+      decades: ["any"]
+      runtime: "95-120 min"
+      rating: "PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Groundhog Day",       view: post}
+      - {query: "Edge of Tomorrow",    view: trailer}
+    posts_to_like:
+      - "Post breaking down the repeating-day structure in Groundhog Day"
+      - "Clip of the time-loop death-montage from Edge of Tomorrow"
+      - "Post on the puzzle-box plotting of Russian Doll"
+      - "Clip of the 'same day again' realization scene in Groundhog Day"
+    trailers:
+      - "Groundhog Day — official trailer"
+      - "Edge of Tomorrow — official trailer"
+      - "Russian Doll — official trailer"
+
+  - id: 48
+    name: "Alien First-Contact Sci-Fi"
+    slug: alien_first_contact
+    cluster: "Genre Deep-Cuts"
+    description: "The ship hovers, the language doesn't translate, and nobody wants to fire first."
+    genre_prompt: "Alien First-Contact Sci-Fi"
+    target_genre_ids: [878, 18, 9648]
+    settings:
+      genres_enable: [Science Fiction, Drama, Mystery]
+      genres_avoid: [Horror-heavy]
+      decades: ["any"]
+      runtime: "110-150 min"
+      rating: "PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 3 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Teen"
+    search_terms:
+      - {query: "Arrival",      view: post}
+      - {query: "District 9",   view: trailer}
+    posts_to_like:
+      - "Post breaking down the language-decoding sequence in Arrival"
+      - "Clip of the ship-reveal scene from Arrival"
+      - "Post on the communication tension in Close Encounters of the Third Kind"
+      - "Clip of the mothership-hover scene from Close Encounters of the Third Kind"
+    trailers:
+      - "Arrival — official trailer"
+      - "Close Encounters of the Third Kind — official trailer"
+      - "District 9 — official trailer"
+
+  - id: 49
+    name: "Prestige Limited-Series Drama"
+    slug: prestige_limited
+    cluster: "Genre Deep-Cuts"
+    description: "Eight episodes, one closed case, awards-season cinematography throughout."
+    genre_prompt: "Prestige Limited-Series Drama"
+    target_genre_ids: [18, 9648, 53]
+    settings:
+      genres_enable: [Drama, Mystery, Thriller]
+      genres_avoid: [Comedy]
+      decades: ["2010s-present"]
+      runtime: "55-65 min TV"
+      rating: "TV-MA"
+    prefs:
+      min_movie: "Any length"
+      max_movie: "Any length"
+      min_tv: "45 min+"
+      max_tv: "Up to 1 hour"
+      oldest_date: "2010"
+      recent_date: "Up to Today"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Chernobyl",          view: post}
+      - {query: "Succession",         view: trailer}
+    posts_to_like:
+      - "Post breaking down the single-take chess-match scene in The Queen's Gambit"
+      - "Clip of the reactor-control-room tension scene from Chernobyl"
+      - "Post on the boardroom-dialogue pacing in Succession"
+      - "Clip of a cross-cut courtroom edit from a prestige limited series"
+    trailers:
+      - "Chernobyl — official trailer"
+      - "The Queen's Gambit — official trailer"
+      - "Succession — official trailer"
+
+  - id: 50
+    name: "Buddy-Cop Action Comedy"
+    slug: buddy_cop
+    cluster: "Genre Deep-Cuts"
+    description: "Two partners who hate the assignment and each other, in that order."
+    genre_prompt: "Buddy-Cop Action Comedy"
+    target_genre_ids: [28, 35, 80]
+    settings:
+      genres_enable: [Action, Comedy, Crime]
+      genres_avoid: [Drama-heavy]
+      decades: ["any"]
+      runtime: "100-120 min"
+      rating: "R/PG-13"
+    prefs:
+      min_movie: "1.5 hours+"
+      max_movie: "Up to 2 hours"
+      min_tv: "Any length"
+      max_tv: "Any length"
+      oldest_date: "Any Date"
+      recent_date: "Any Date"
+      content_rating: "Mature"
+    search_terms:
+      - {query: "Rush Hour",        view: post}
+      - {query: "Lethal Weapon",    view: trailer}
+    posts_to_like:
+      - "Post breaking down the car-chase-with-banter scene in Rush Hour"
+      - "Clip of the mismatched-partner introduction from Lethal Weapon"
+      - "Post on the comedic timing of the interrogation scene in 21 Jump Street"
+      - "Clip of the rooftop-chase gag from Rush Hour"
+    trailers:
+      - "Rush Hour — official trailer"
+      - "Lethal Weapon — official trailer"
+      - "21 Jump Street — official trailer"
