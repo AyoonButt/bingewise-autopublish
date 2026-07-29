@@ -18,8 +18,8 @@ from watchdog.events import FileSystemEventHandler
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from config import INCOMING_DIR, PROCESSED_DIR, LOGS_DIR
-from process import ffmpeg_processor
-from publish import r2_uploader, caption_generator, instagram_publisher, tiktok_publisher
+from process import ffmpeg_processor, video_analyzer, niche_styler
+from publish import r2_uploader, caption_generator, instagram_publisher
 
 os.makedirs(LOGS_DIR, exist_ok=True)
 
@@ -61,17 +61,17 @@ def wait_for_stable(path: str) -> bool:
     return True
 
 
-def infer_genre_prompt(filename: str) -> str:
-    """
-    Extract the genre prompt from the filename.
-    Filenames follow the pattern: <choreography_name>_<timestamp>.mp4
-    e.g. anime_feed_20260710_100023.mp4 → "Anime Feed"
-    """
+def infer_slug(filename: str) -> str:
+    """Return the niche slug from a filename like shonen_action_20260726_025432.mp4."""
     base = os.path.splitext(os.path.basename(filename))[0]
-    # Strip trailing timestamp (last two underscore-separated segments are date + time)
     parts = base.split("_")
-    name_parts = parts[:-2] if len(parts) > 2 else parts
-    return " ".join(p.capitalize() for p in name_parts)
+    slug_parts = parts[:-2] if len(parts) > 2 else parts
+    return "_".join(slug_parts)
+
+
+def infer_genre_prompt(filename: str) -> str:
+    """Return a human-readable genre name from the filename (used for caption generation)."""
+    return " ".join(p.capitalize() for p in infer_slug(filename).split("_"))
 
 
 def run_pipeline(raw_path: str):
@@ -84,16 +84,21 @@ def run_pipeline(raw_path: str):
         log.error(f"File disappeared before processing: {raw_path}")
         return
 
+    slug         = infer_slug(raw_path)
     genre_prompt = infer_genre_prompt(raw_path)
-    log.info(f"Genre prompt: {genre_prompt}")
+    log.info(f"Slug: {slug}  Genre prompt: {genre_prompt}")
 
     processed_path = None
     r2_url         = None
 
     try:
-        # 2. Format for TikTok/Reels (9:16 center crop)
-        log.info("Processing video...")
-        processed_path = ffmpeg_processor.process(raw_path, mode="center_crop")
+        # 2. Analyse → edit spec → produce (speed ramp + color + overlay + music)
+        log.info("Analysing video for freeze segments...")
+        timeline  = video_analyzer.build_timeline(raw_path)
+        edit_spec = niche_styler.build_edit_spec(slug, timeline)
+
+        log.info("Producing edited video...")
+        processed_path = ffmpeg_processor.produce(raw_path, edit_spec)
 
         # 3. Upload to Cloudflare R2
         log.info("Uploading to R2...")
@@ -103,12 +108,11 @@ def run_pipeline(raw_path: str):
         # 4. Generate caption (runs concurrently with upload in practice;
         #    kept sequential here for simplicity)
         log.info("Generating caption...")
-        caption = caption_generator.generate(genre_prompt)
+        caption = caption_generator.generate(slug)
         log.info(f"Caption: {caption}")
 
-        # 5. Publish to Instagram and TikTok
+        # 5. Publish to Instagram
         ig_ok = False
-        tt_ok = False
 
         try:
             log.info("Publishing to Instagram Reels...")
@@ -118,20 +122,12 @@ def run_pipeline(raw_path: str):
         except Exception as e:
             log.error(f"Instagram publish failed: {e}", exc_info=True)
 
-        try:
-            log.info("Publishing to TikTok...")
-            tiktok_publisher.publish(r2_url, caption)
-            tt_ok = True
-            log.info("TikTok: OK")
-        except Exception as e:
-            log.error(f"TikTok publish failed: {e}", exc_info=True)
-
-        # 6. Cleanup — only if both platforms confirmed receipt
-        if ig_ok and tt_ok:
-            log.info("Both platforms OK — cleaning up")
+        # 6. Cleanup — only if Instagram confirmed receipt
+        if ig_ok:
+            log.info("Instagram OK — cleaning up")
             _cleanup(raw_path, processed_path, r2_url)
         else:
-            log.warning("One or more platforms failed — skipping cleanup to allow retry")
+            log.warning("Instagram publish failed — skipping cleanup to allow retry")
 
     except Exception as e:
         log.error(f"Pipeline error: {e}", exc_info=True)
