@@ -14,12 +14,15 @@ import os
 import yaml
 
 from choreography.base import Choreography
-from config import GENRE_CHIP_COORDS
 
 _LOOKBOOK_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "lookbook.yaml")
 
-# Only genres that have entries in GENRE_CHIP_COORDS are tappable in the app.
-_VALID_GENRES = set(GENRE_CHIP_COORDS.keys())
+# All genres available in GenrePreferencesScreen (hardcoded in app):
+_VALID_GENRES = {
+    "Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary",
+    "Drama", "Family", "Fantasy", "History", "Horror", "Music", "Mystery",
+    "Romance", "Science Fiction", "TV Movie", "Thriller", "War", "Western",
+}
 
 
 def _class_name(slug: str) -> str:
@@ -56,6 +59,8 @@ def _make_class(niche: dict) -> type:
         "RECENT_DATE":  prefs.get("recent_date", "Any Date"),
         # ContentRating screen
         "CONTENT_RATING": prefs.get("content_rating", "All"),
+        # StreamingServices — extra services added via the "Add Other Services" search field
+        "ADDITIONAL_SUBSCRIPTIONS": niche.get("additional_subscriptions", []),
     }
 
     return type(_class_name(slug), (Choreography,), attrs)

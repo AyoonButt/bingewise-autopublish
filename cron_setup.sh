@@ -16,8 +16,12 @@ PYTHON="$(command -v python3)"
 LOG_DIR="$SCRIPT_DIR/logs"
 mkdir -p "$LOG_DIR"
 
-CAPTURE_JOB="0 10 * * 2 cd \"$SCRIPT_DIR\" && $PYTHON capture/auto_capture.py >> \"$LOG_DIR/cron.log\" 2>&1"
-WATCHER_JOB="@reboot cd \"$SCRIPT_DIR\" && $PYTHON process/watcher.py >> \"$LOG_DIR/watcher.log\" 2>&1 &"
+# cron runs with a stripped PATH that omits Homebrew; set it explicitly so
+# ffmpeg/ffprobe (installed via brew) are found by the pipeline.
+CRON_PATH="PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+
+CAPTURE_JOB="0 10 * * 2 $CRON_PATH && cd \"$SCRIPT_DIR\" && $PYTHON capture/auto_capture.py >> \"$LOG_DIR/cron.log\" 2>&1"
+WATCHER_JOB="@reboot $CRON_PATH && cd \"$SCRIPT_DIR\" && $PYTHON process/watcher.py >> \"$LOG_DIR/watcher.log\" 2>&1 &"
 
 echo ""
 echo "=== BingeWise Auto-Publish Cron Setup ==="

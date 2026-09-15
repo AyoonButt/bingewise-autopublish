@@ -10,6 +10,21 @@ INCOMING_DIR  = "./incoming_videos"
 PROCESSED_DIR = "./processed_videos"
 LOGS_DIR      = "./logs"
 
+# Device-side screenrecord output path. Distinct from the hook-clip path below so
+# the feed clip (recorded inside Choreography._run_recording) and any other
+# recording never overwrite each other before auto_capture.py pulls them.
+REMOTE_RECORDING_PATH = "/sdcard/bw_cap.mp4"
+
+# Used only by mockup/capture_hooks.py — the one-time, per-niche "generic bad
+# feed" hook clip capture (recording a local mockup page, not the BingeWise app).
+HOOK_REMOTE_RECORDING_PATH = "/sdcard/bw_cap_hook.mp4"
+
+# Pre-built per-niche hook clips live here, named "<niche_slug>_hook.mp4".
+# auto_capture.py prepends the matching clip (if present) to every future
+# capture for that niche — captured once by mockup/capture_hooks.py, reused
+# on every run, not regenerated per video.
+HOOKS_DIR = "./assets/hooks"
+
 R2_ACCOUNT_ID  = os.getenv("R2_ACCOUNT_ID", "")
 R2_ACCESS_KEY  = os.getenv("R2_ACCESS_KEY", "")
 R2_SECRET_KEY  = os.getenv("R2_SECRET_KEY", "")
@@ -17,6 +32,7 @@ R2_BUCKET      = os.getenv("R2_BUCKET", "bingewise-clips")
 R2_PUBLIC_BASE = os.getenv("R2_PUBLIC_BASE", "")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+TMDB_API_KEY   = os.getenv("TMDB_API_KEY", "")
 
 META_ACCESS_TOKEN = os.getenv("META_ACCESS_TOKEN", "")
 META_IG_USER_ID   = os.getenv("META_IG_USER_ID", "")

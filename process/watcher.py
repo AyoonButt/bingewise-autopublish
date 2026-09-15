@@ -8,10 +8,13 @@ Run as a persistent background process:
 or via nohup / a systemd service for always-on operation.
 """
 
+import json
 import os
 import sys
 import time
 import logging
+import shutil
+import tempfile
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 
@@ -19,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from config import INCOMING_DIR, PROCESSED_DIR, LOGS_DIR
 from process import ffmpeg_processor, video_analyzer, niche_styler
-from publish import r2_uploader, caption_generator, instagram_publisher
+from publish import r2_uploader, caption_generator, instagram_publisher, tts_generator
 
 os.makedirs(LOGS_DIR, exist_ok=True)
 
@@ -74,6 +77,19 @@ def infer_genre_prompt(filename: str) -> str:
     return " ".join(p.capitalize() for p in infer_slug(filename).split("_"))
 
 
+def _synthesize_voiceover(text: str, out_path: str):
+    """Generate a TTS wav via the best available engine, falling down the tier
+    chain (Gemini → edge-tts → macOS say) so a quota/network failure never blocks
+    the publish. Returns out_path or None on total failure."""
+    for fn in (tts_generator.synthesize, tts_generator.synthesize_edge, tts_generator.synthesize_local):
+        try:
+            log.info("TTS: %s → %s", fn.__name__, out_path)
+            return fn(text, out_path)
+        except Exception as exc:
+            log.warning("TTS %s failed for %r (%s) — trying next tier", fn.__name__, text, exc)
+    return None
+
+
 def run_pipeline(raw_path: str):
     """Full pipeline for one incoming recording."""
     log.info(f"Pipeline started for: {raw_path}")
@@ -92,26 +108,62 @@ def run_pipeline(raw_path: str):
     r2_url         = None
 
     try:
-        # 2. Analyse → edit spec → produce (speed ramp + color + overlay + music)
+        # 2. Analyse → edit spec → produce (speed ramp + color + overlay + music).
+        #    The on-screen hook is the niche-adapted pain-point line burned in by
+        #    niche_styler.build_edit_spec — no per-video LLM hook anymore.
         log.info("Analysing video for freeze segments...")
-        timeline  = video_analyzer.build_timeline(raw_path)
-        edit_spec = niche_styler.build_edit_spec(slug, timeline)
+        timeline = video_analyzer.build_timeline(raw_path)
 
-        log.info("Producing edited video...")
-        processed_path = ffmpeg_processor.produce(raw_path, edit_spec)
+        # Source-time markers from auto_capture.py (see NICHE_SCRIPTS in
+        # niche_styler.py) — present only for capture runs that produced one;
+        # build_edit_spec falls back to plain hook+CTA when this is None.
+        markers = None
+        markers_path = os.path.splitext(raw_path)[0] + ".markers.json"
+        if os.path.exists(markers_path):
+            with open(markers_path, "r") as f:
+                markers = json.load(f)
+            log.info(f"Loaded markers: {markers_path}")
 
-        # 3. Upload to Cloudflare R2
+        # 3. Voiceover lines (TTS) — the "Introducing BingeWise" reveal at the
+        #    hook→feed transition, and the CTA spoken over the end card. Written
+        #    to a throwaway dir that's removed once the video is rendered.
+        tmpdir = tempfile.mkdtemp(prefix="bw_voice_")
+        voiceovers = {}
+        try:
+            intro_path = _synthesize_voiceover(
+                niche_styler.intro_voiceover_text(slug),
+                os.path.join(tmpdir, "intro.wav"),
+            )
+            if intro_path:
+                voiceovers["intro"] = intro_path
+            end_path = _synthesize_voiceover(
+                niche_styler.end_voiceover_text(slug),
+                os.path.join(tmpdir, "end.wav"),
+            )
+            if end_path:
+                voiceovers["end"] = end_path
+
+            edit_spec = niche_styler.build_edit_spec(
+                slug, timeline, markers=markers, voiceovers=voiceovers
+            )
+
+            log.info("Producing edited video...")
+            processed_path = ffmpeg_processor.produce(raw_path, edit_spec)
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+        # 4. Upload to Cloudflare R2
         log.info("Uploading to R2...")
         r2_url = r2_uploader.upload(processed_path)
         log.info(f"R2 URL: {r2_url}")
 
-        # 4. Generate caption (runs concurrently with upload in practice;
+        # 5. Generate caption (runs concurrently with upload in practice;
         #    kept sequential here for simplicity)
         log.info("Generating caption...")
         caption = caption_generator.generate(slug)
         log.info(f"Caption: {caption}")
 
-        # 5. Publish to Instagram
+        # 6. Publish to Instagram
         ig_ok = False
 
         try:
@@ -122,7 +174,7 @@ def run_pipeline(raw_path: str):
         except Exception as e:
             log.error(f"Instagram publish failed: {e}", exc_info=True)
 
-        # 6. Cleanup — only if Instagram confirmed receipt
+        # 7. Cleanup — only if Instagram confirmed receipt
         if ig_ok:
             log.info("Instagram OK — cleaning up")
             _cleanup(raw_path, processed_path, r2_url)
@@ -135,7 +187,8 @@ def run_pipeline(raw_path: str):
 
 def _cleanup(raw_path: str, processed_path: str, r2_url: str):
     """Delete local files and the R2 object."""
-    for path in [raw_path, processed_path]:
+    markers_path = os.path.splitext(raw_path)[0] + ".markers.json"
+    for path in [raw_path, processed_path, markers_path]:
         if path and os.path.exists(path):
             os.remove(path)
             log.info(f"Deleted local file: {path}")

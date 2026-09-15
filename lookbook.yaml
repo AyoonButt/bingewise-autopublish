@@ -185,6 +185,7 @@ niches:
     name: "A24 Elevated Horror"
     slug: a24_horror
     cluster: "Core Aesthetic & Genre"
+    additional_subscriptions: ["Shudder"]
     description: "Dread that builds for ninety minutes and lands in one unbearable final shot."
     genre_prompt: "A24 Elevated Horror"
     target_genre_ids: [27, 18, 9648]
@@ -253,6 +254,7 @@ niches:
     name: "Giallo & Grindhouse Slasher Revival"
     slug: giallo_grindhouse
     cluster: "Core Aesthetic & Genre"
+    additional_subscriptions: ["Shudder"]
     description: "Saturated primary-color lighting, a killer's POV, a score that won't let you breathe."
     genre_prompt: "Giallo and Grindhouse Horror"
     target_genre_ids: [27, 53, 9648]
@@ -292,7 +294,7 @@ niches:
     target_genre_ids: [14, 12, 28]
     settings:
       genres_enable: [Fantasy, Adventure, Action]
-      genres_avoid: [Modern Comedy]
+      genres_avoid: [Comedy, Romance]
       decades: ["2000s-present"]
       runtime: "150-220 min"
       rating: "PG-13/TV-MA"
@@ -389,6 +391,7 @@ niches:
     name: "Kaiju & Monster Mayhem"
     slug: kaiju_monster
     cluster: "Core Aesthetic & Genre"
+    additional_subscriptions: ["Crunchyroll"]
     description: "Scale for the sake of scale — a skyline as the punching bag."
     genre_prompt: "Kaiju and Monster Mayhem"
     target_genre_ids: [878, 28, 27]
@@ -423,6 +426,7 @@ niches:
     name: "Mecha & Space Opera Sci-Fi"
     slug: mecha_space_opera
     cluster: "Core Aesthetic & Genre"
+    additional_subscriptions: ["Crunchyroll"]
     description: "Cockpit HUDs, fleet formations, a war that spans three star systems."
     genre_prompt: "Mecha and Space Opera Sci-Fi"
     target_genre_ids: [878, 16, 28]
@@ -457,6 +461,7 @@ niches:
     name: "Vampire Gothic Romance"
     slug: vampire_romance
     cluster: "Core Aesthetic & Genre"
+    additional_subscriptions: ["Shudder"]
     description: "Candlelight, velvet, a centuries-old ache dressed up as desire."
     genre_prompt: "Vampire Gothic Romance"
     target_genre_ids: [10749, 14, 27]
@@ -835,6 +840,7 @@ niches:
     name: "Shonen Action Anime Power-Ups"
     slug: shonen_action
     cluster: "Anime"
+    additional_subscriptions: ["Crunchyroll"]
     description: "The training arc pays off in one frame-perfect power-up."
     genre_prompt: "Shonen Action Anime"
     target_genre_ids: [16, 28, 12]
@@ -869,6 +875,7 @@ niches:
     name: "Studio Ghibli Slice-of-Life Wonder"
     slug: ghibli_slice_of_life
     cluster: "Anime"
+    additional_subscriptions: ["Crunchyroll"]
     description: "A quiet train ride, a floating castle, a world that doesn't need a villain."
     genre_prompt: "Studio Ghibli Slice-of-Life Wonder"
     target_genre_ids: [16, 14, 10751]
@@ -903,6 +910,7 @@ niches:
     name: "Isekai Fantasy Anime Escapism"
     slug: isekai_fantasy
     cluster: "Anime"
+    additional_subscriptions: ["Crunchyroll"]
     description: "Hit by a truck, wake up in another world, level-up screen included."
     genre_prompt: "Isekai Fantasy Anime"
     target_genre_ids: [16, 14, 12]
@@ -937,6 +945,7 @@ niches:
     name: "Sports Anime Underdog Grit"
     slug: sports_anime
     cluster: "Anime"
+    additional_subscriptions: ["Crunchyroll"]
     description: "One more rally, one more set, animated like it's the last play of your life."
     genre_prompt: "Sports Anime Underdog"
     target_genre_ids: [16, 18]
@@ -971,6 +980,7 @@ niches:
     name: "Dark Seinen Psychological Anime"
     slug: dark_seinen
     cluster: "Anime"
+    additional_subscriptions: ["Crunchyroll"]
     description: "A quiet conversation that's actually a chess match for someone's life."
     genre_prompt: "Dark Seinen Psychological Anime"
     target_genre_ids: [16, 53, 18]
@@ -1041,6 +1051,7 @@ niches:
     name: "K-Drama Style Melodrama Romance"
     slug: kdrama_melodrama
     cluster: "Romance"
+    additional_subscriptions: ["Viki"]
     description: "A rain-soaked reunion, a flashback reveal, a score that swells right on cue."
     genre_prompt: "K-Drama Melodrama Romance"
     target_genre_ids: [10749, 18]
@@ -1451,6 +1462,7 @@ niches:
     name: "Body-Horror Unease"
     slug: body_horror
     cluster: "Genre Deep-Cuts"
+    additional_subscriptions: ["Shudder"]
     description: "The moment the human body stops behaving like one."
     genre_prompt: "Body-Horror Unease"
     target_genre_ids: [27, 878]
@@ -1485,6 +1497,7 @@ niches:
     name: "Found-Footage Horror"
     slug: found_footage
     cluster: "Genre Deep-Cuts"
+    additional_subscriptions: ["Shudder"]
     description: "The camera keeps rolling long after it should have been dropped."
     genre_prompt: "Found-Footage Horror"
     target_genre_ids: [27, 53, 9648]

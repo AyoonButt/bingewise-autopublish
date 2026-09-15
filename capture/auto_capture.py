@@ -8,8 +8,11 @@ Usage:
 
 import argparse
 import importlib
+import json
 import os
+import subprocess
 import sys
+import tempfile
 import time
 import logging
 from datetime import datetime
@@ -17,7 +20,9 @@ from datetime import datetime
 # Allow imports from project root
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from config import INCOMING_DIR, LOGS_DIR
+from config import (
+    INCOMING_DIR, LOGS_DIR, REMOTE_RECORDING_PATH, HOOKS_DIR
+)
 from capture.adb_controller import ADBController
 from capture.logcat_reader import LogcatReader
 
@@ -31,7 +36,51 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-REMOTE_RECORDING_PATH = "/sdcard/bw_cap.mp4"
+
+def concat_clips(clip_paths: list, output_path: str):
+    """Concatenate clips recorded via the same screenrecord settings (matching
+    codec/resolution) into one file with ffmpeg's concat demuxer — no re-encode."""
+    list_path = output_path + ".concat.txt"
+    with open(list_path, "w") as f:
+        for path in clip_paths:
+            f.write(f"file '{os.path.abspath(path)}'\n")
+
+    cmd = ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", list_path, "-c", "copy", output_path]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    os.remove(list_path)
+    if result.returncode != 0:
+        log.error("ffmpeg concat failed:\n%s", result.stderr[-4000:])
+        raise subprocess.CalledProcessError(result.returncode, cmd)
+
+
+def _probe_duration(path: str) -> float:
+    result = subprocess.run(
+        ["ffprobe", "-v", "quiet", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", path],
+        capture_output=True, text=True, check=True
+    )
+    return float(result.stdout.strip())
+
+
+def _write_markers_sidecar(local_path, hook_path, capture_markers):
+    """Write <local_path>.markers.json — source-time offsets (seconds) within the
+    final concatenated raw file. Consumed by process/niche_styler.py's NICHE_SCRIPTS
+    to position the transition/payoff/audio-cue effects; harmless to write (and
+    ignore) for every other niche."""
+    hook_end = _probe_duration(hook_path) if hook_path else 0.0
+    feed_start = hook_end
+
+    markers = {
+        "hook_end": hook_end,
+        "feed_start": feed_start,
+    }
+    for key, offset in capture_markers.items():
+        markers[key] = feed_start + offset
+
+    markers_path = os.path.splitext(local_path)[0] + ".markers.json"
+    with open(markers_path, "w") as f:
+        json.dump(markers, f, indent=2)
+    log.info(f"Wrote markers sidecar: {markers_path}")
 
 
 def load_choreography(name: str):
@@ -80,36 +129,42 @@ def run(choreography_name: str):
     # Wake device and clear old logcat so only this session's logs are parsed
     adb.wake_device()
     logcat.clear()
-
-    # Launch app fresh
-    adb.launch_app()
-    time.sleep(2.0)
-
-    # Start recording
-    log.info("Starting screen recording")
-    adb.start_recording(remote_path=REMOTE_RECORDING_PATH)
+    logcat.start_streaming()
 
     try:
         choreography.execute(adb, logcat)
     except Exception as e:
         log.error(f"Choreography failed: {e}", exc_info=True)
-    finally:
-        # Always stop recording even if choreography raises
-        log.info("Stopping screen recording")
         adb.stop_recording()
+    finally:
+        logcat.stop_streaming()
 
-    # Pull recording to incoming_videos/
+    # Pull the feed clip to a staging dir — not INCOMING_DIR directly, so
+    # watcher.py never sees it on its own — then prepend the per-niche hook clip
+    # (if any) and concatenate into the single raw file the pipeline expects.
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     local_filename = f"{choreography.name}_{timestamp}.mp4"
     local_dir_abs = os.path.abspath(INCOMING_DIR)
+    local_path = os.path.join(local_dir_abs, local_filename)
 
-    # Rename on device before pulling so the local filename is meaningful
-    renamed_remote = f"/sdcard/{local_filename}"
-    adb._shell("mv", REMOTE_RECORDING_PATH, renamed_remote)
+    with tempfile.TemporaryDirectory() as staging_dir:
+        # Pre-built per-niche hook clip (mockup/capture_hooks.py), if one has been
+        # captured for this niche — captured once, reused on every run, not pulled
+        # from the device here.
+        hook_path = os.path.join(os.path.abspath(HOOKS_DIR), f"{choreography.name}_hook.mp4")
+        if not os.path.exists(hook_path):
+            log.info(f"No hook clip for '{choreography.name}' at {hook_path} — skipping")
+            hook_path = None
 
-    log.info(f"Pulling recording → {local_dir_abs}/{local_filename}")
-    local_path = adb.pull(renamed_remote, local_dir_abs)
-    adb.delete_remote(renamed_remote)
+        log.info("Pulling feed clip")
+        feed_local = adb.pull(REMOTE_RECORDING_PATH, staging_dir)
+        adb.delete_remote(REMOTE_RECORDING_PATH)
+
+        clips = [c for c in [hook_path, feed_local] if c]
+        log.info(f"Concatenating {len(clips)} clip(s) → {local_path}")
+        concat_clips(clips, local_path)
+
+        _write_markers_sidecar(local_path, hook_path, choreography.capture_markers)
 
     log.info(f"Capture complete: {local_path}")
     return local_path

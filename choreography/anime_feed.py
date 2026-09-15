@@ -11,6 +11,9 @@ class AnimeFeedChoreography(Choreography):
     GENRES_TO_ENABLE  = ["Animation", "Action", "Adventure"]
     GENRES_TO_DISABLE = ["Family", "Romance"]
 
+    # Non-popular services to add via the "Add Other Services" search field
+    ADDITIONAL_SUBSCRIPTIONS = ["Crunchyroll"]
+
     # BasicPreferences — anime is TV (22-24 min episodes); movies left at Any length
     MIN_TV_DURATION = "Any length"
     MAX_TV_DURATION = "Up to 30 min"
