@@ -1,0 +1,20 @@
+#!/bin/sh
+
+##############################################################################
+#
+#  Gradle start up script for POSIX generated from wrapper
+#
+##############################################################################
+
+# Resolve links: $0 may be a link
+APP_DIR="$(cd "$(dirname "$0")" && pwd)"
+GRADLE_WRAPPER_JAR="$APP_DIR/gradle/wrapper/gradle-wrapper.jar"
+
+# Determine the Java command to use to start the JVM.
+if [ -n "$JAVA_HOME" ] ; then
+    JAVACMD="$JAVA_HOME/bin/java"
+else
+    JAVACMD="java"
+fi
+
+exec "$JAVACMD" -classpath "$GRADLE_WRAPPER_JAR" org.gradle.wrapper.GradleWrapperMain "$@"

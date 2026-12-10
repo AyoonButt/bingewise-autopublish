@@ -7,6 +7,9 @@ incoming_videos/
 processed_videos/
 logs/
 
+# Marketing engine runtime state (run queue, story-card exports, plans)
+marketing_out/
+
 # Python
 __pycache__/
 *.py[cod]
@@ -25,3 +28,10 @@ build/
 .idea/
 .vscode/
 *.swp
+
+# Vendored Marketing Studio (web/) — Kotlin/Tauri build artifacts + secrets
+# (build/ dirs are already covered above at any depth)
+web/.gradle/
+web/.kotlin/
+web/src-tauri/target/
+web/local.properties

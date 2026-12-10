@@ -15,7 +15,7 @@ $ADB shell input keyevent 82    # KEYCODE_MENU (unlock)
 sleep 1
 
 echo "Running onboarding test..."
-python3 test_onboarding.py "$@"
+python3 video/tests/test_onboarding.py "$@"
 EXIT=$?
 
 echo "Restoring sleep setting..."

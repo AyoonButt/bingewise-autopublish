@@ -1,0 +1,228 @@
+"""
+server.py — Phase 4 hosted engine API (stdlib http.server, no new deps).
+
+Serves the shared run queue over HTTP so the Marketing Studio web build
+(or any browser UI) can act as the control plane while the queue stays
+server-side on the autopublish host:
+
+  GET    /health                  -> {ok, queue_dir, stats}
+  GET    /queue?status=&media_type=   -> [run, ...]
+  POST   /queue                   {run...} -> run (201)
+  GET    /queue/<run_id>          -> run
+  PATCH  /queue/<run_id>          {scheduled_at?, caption?, platform?, status?} -> run
+  POST   /queue/<run_id>/approve  -> run (draft -> queued)
+  POST   /queue/<run_id>/schedule {scheduled_at} -> run
+  POST   /queue/<run_id>/publish  ?provider=direct|buffer -> result
+
+Auth: if ENGINE_API_TOKEN is set, requests need header
+`X-Engine-Token: <token>` (or `Authorization: Bearer <token>`). Without a
+token the server refuses to bind non-loopback hosts.
+
+Optionally serves a static dir (the studio Wasm dist) at / — build it with
+`./gradlew wasmJsBrowserDistribution` in web/ and pass
+--static-dir composeApp/build/dist/wasmJs/productionExecutable.
+
+Run:  python3 -m engine.server --host 127.0.0.1 --port 8790
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .bridge import RunQueue, normalize_plan, queue_stats
+
+log = logging.getLogger(__name__)
+
+_LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+_PATCHABLE = ("scheduled_at", "caption", "platform", "deep_link")
+
+
+def make_server(queue_dir: str, host: str = "127.0.0.1", port: int = 8790,
+                token: str = "", static_dir: str | None = None) -> ThreadingHTTPServer:
+    token = token or os.getenv("ENGINE_API_TOKEN", "")
+    if not token and host not in _LOOPBACK:
+        raise ValueError(
+            f"Refusing to bind {host} without ENGINE_API_TOKEN set "
+            "(loopback bind or set a token first)"
+        )
+    queue = RunQueue(queue_dir)
+    static_root = os.path.abspath(static_dir) if static_dir else None
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "MarketingEngine/1.0"
+
+        # -- helpers ------------------------------------------------------
+        def _send_json(self, payload, status=200):
+            body = json.dumps(payload, ensure_ascii=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _authorized(self) -> bool:
+            if not token:
+                return True
+            given = self.headers.get("X-Engine-Token", "")
+            auth = self.headers.get("Authorization", "")
+            if auth.lower().startswith("bearer "):
+                given = auth[7:].strip()
+            return given == token
+
+        def _read_json(self) -> dict:
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(length) if length else b"{}"
+            return json.loads(raw.decode() or "{}")
+
+        def log_message(self, fmt, *args):  # route through logging, keep quiet in tests
+            log.debug("%s - %s", self.address_string(), fmt % args)
+
+        # -- routes -------------------------------------------------------
+        def do_GET(self):
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            if not self._authorized():
+                return self._send_json({"error": "unauthorized"}, 401)
+            if path == "/health":
+                return self._send_json({"ok": True, "queue_dir": queue_dir, "stats": queue_stats(queue)})
+            if path == "/queue":
+                qs = urllib.parse.parse_qs(parsed.query)
+                runs = queue.list_runs(media_type=(qs.get("media_type") or [None])[0],
+                                       status=(qs.get("status") or [None])[0])
+                return self._send_json(runs)
+            if path.startswith("/queue/"):
+                run_id = urllib.parse.unquote(path[len("/queue/"):])
+                try:
+                    return self._send_json(queue.load(run_id))
+                except FileNotFoundError:
+                    return self._send_json({"error": f"run not found: {run_id}"}, 404)
+            if static_root:
+                return self._serve_static(path)
+            return self._send_json({"error": f"not found: {path}"}, 404)
+
+        def _serve_static(self, url_path: str):
+            rel = urllib.parse.unquote(url_path).lstrip("/") or "index.html"
+            target = os.path.abspath(os.path.join(static_root, rel))
+            if not target.startswith(static_root) or not os.path.isfile(target):
+                return self._send_json({"error": "not found"}, 404)
+            ext = os.path.splitext(target)[1].lower()
+            ctype = {".html": "text/html", ".js": "text/javascript", ".css": "text/css",
+                     ".wasm": "application/wasm", ".png": "image/png", ".json": "application/json"}.get(ext, "application/octet-stream")
+            with open(target, "rb") as fh:
+                body = fh.read()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            if not self._authorized():
+                return self._send_json({"error": "unauthorized"}, 401)
+            try:
+                body = self._read_json()
+            except (ValueError, UnicodeDecodeError):
+                return self._send_json({"error": "invalid JSON body"}, 400)
+
+            if path == "/queue":
+                run = body.get("run") if isinstance(body.get("run"), dict) else body
+                if not isinstance(run, dict):
+                    return self._send_json({"error": "run object required"}, 400)
+                saved = queue.enqueue(normalize_plan(dict(run)))
+                saved.pop("_queue_path", None)
+                return self._send_json(saved, 201)
+
+            if not path.startswith("/queue/"):
+                return self._send_json({"error": f"not found: {path}"}, 404)
+            rest = urllib.parse.unquote(path[len("/queue/"):])
+            run_id, _, action = rest.partition("/")
+            try:
+                if action == "approve":
+                    return self._send_json(queue.approve(run_id))
+                if action == "schedule":
+                    return self._send_json(queue.schedule(run_id, body.get("scheduled_at")))
+                if action == "publish":
+                    from .publisher import publish_queued_run
+
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    provider = (qs.get("provider") or ["direct"])[0]
+                    run = queue.load(run_id)
+                    result = publish_queued_run(run, queue=queue, provider=provider)
+                    return self._send_json(result)
+                return self._send_json({"error": f"unknown action: {action}"}, 404)
+            except FileNotFoundError:
+                return self._send_json({"error": f"run not found: {run_id}"}, 404)
+            except ValueError as exc:
+                return self._send_json({"error": str(exc)}, 409)
+            except Exception as exc:
+                return self._send_json({"error": str(exc)}, 502)
+
+        def do_PATCH(self):
+            path = urllib.parse.urlparse(self.path).path
+            if not self._authorized():
+                return self._send_json({"error": "unauthorized"}, 401)
+            if not path.startswith("/queue/"):
+                return self._send_json({"error": f"not found: {path}"}, 404)
+            run_id = urllib.parse.unquote(path[len("/queue/"):])
+            try:
+                body = self._read_json()
+            except (ValueError, UnicodeDecodeError):
+                return self._send_json({"error": "invalid JSON body"}, 400)
+            fields = {k: body[k] for k in _PATCHABLE if k in body}
+            try:
+                if "status" in body:
+                    queue.set_status(run_id, body["status"], **fields)
+                else:
+                    queue.update(run_id, **fields)
+                run = queue.load(run_id)
+                run.pop("_queue_path", None)
+                return self._send_json(run)
+            except FileNotFoundError:
+                return self._send_json({"error": f"run not found: {run_id}"}, 404)
+            except ValueError as exc:
+                return self._send_json({"error": str(exc)}, 409)
+
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.queue = queue  # type: ignore[attr-defined]
+    return server
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--queue-dir", default=None)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8790)
+    parser.add_argument("--static-dir", default=None,
+                        help="Serve the studio Wasm dist from this directory at /")
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    queue_dir = args.queue_dir
+    if not queue_dir:
+        try:
+            from config import MARKETING_QUEUE_DIR
+
+            queue_dir = MARKETING_QUEUE_DIR
+        except Exception:
+            queue_dir = os.getenv("MARKETING_QUEUE_DIR", "./marketing_out/queue")
+
+    server = make_server(queue_dir, host=args.host, port=args.port, static_dir=args.static_dir)
+    log.info("Marketing Engine API on http://%s:%s (queue=%s)", args.host, args.port, queue_dir)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        log.info("Server stopped")
+        server.shutdown()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

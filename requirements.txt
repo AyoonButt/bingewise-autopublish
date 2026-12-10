@@ -2,6 +2,8 @@ ffmpeg-python
 watchdog
 boto3
 google-generativeai
+google-genai
+edge-tts
 requests
 python-dotenv
 pyyaml

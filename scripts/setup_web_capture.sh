@@ -7,4 +7,4 @@ python3 -m pip install playwright
 python3 -m playwright install chromium
 
 echo "Web capture deps installed. Run:"
-echo "  WEB_BASE_URL=https://your-web-app python3 capture/web_auto_capture.py --choreography anime_feed_web"
+echo "  WEB_BASE_URL=https://your-web-app python3 video/capture/web/web_auto_capture.py --choreography anime_feed_web"

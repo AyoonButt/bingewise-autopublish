@@ -15,13 +15,13 @@ LOGS_DIR      = "./logs"
 # recording never overwrite each other before auto_capture.py pulls them.
 REMOTE_RECORDING_PATH = "/sdcard/bw_cap.mp4"
 
-# Used only by mockup/capture_hooks.py — the one-time, per-niche "generic bad
+# Used only by video/mockup/capture_hooks.py — the one-time, per-niche "generic bad
 # feed" hook clip capture (recording a local mockup page, not the BingeWise app).
 HOOK_REMOTE_RECORDING_PATH = "/sdcard/bw_cap_hook.mp4"
 
 # Pre-built per-niche hook clips live here, named "<niche_slug>_hook.mp4".
 # auto_capture.py prepends the matching clip (if present) to every future
-# capture for that niche — captured once by mockup/capture_hooks.py, reused
+# capture for that niche — captured once by video/mockup/capture_hooks.py, reused
 # on every run, not regenerated per video.
 HOOKS_DIR = "./assets/hooks"
 
@@ -34,14 +34,41 @@ R2_PUBLIC_BASE = os.getenv("R2_PUBLIC_BASE", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 TMDB_API_KEY   = os.getenv("TMDB_API_KEY", "")
 
+# -------------------------------------------------------------------
+# Marketing Studio pipeline (marketing/) — Lemmy + TMDB watchlist
+# sourcing -> PostFormat run plans -> slideshow Reel -> R2/IG/TikTok.
+# TMDB_API_KEY above is shared with the rest of the repo.
+# -------------------------------------------------------------------
+LEMMY_INSTANCE = os.getenv("LEMMY_INSTANCE", "lemmy.world")
+MARKETING_OUTPUT_DIR = os.getenv("MARKETING_OUTPUT_DIR", "./marketing_out")
+MARKETING_SLIDESHOW_SECONDS_PER_FRAME = float(os.getenv("MARKETING_SLIDESHOW_SECONDS_PER_FRAME", "2.0"))
+
+# Engine bridge (marketing/bridge.py): shared run queue between Marketing
+# Studio (control plane) and the video flow. ENGINE_QUEUE_ONLY=1 makes
+# video/edit/watcher.py register draft video runs instead of publishing to
+# Instagram immediately -- the engine/queue decides when they go out.
+MARKETING_QUEUE_DIR = os.getenv("MARKETING_QUEUE_DIR", "./marketing_out/queue")
+MARKETING_STORY_CARDS_DIR = os.getenv("MARKETING_STORY_CARDS_DIR", "./marketing_out/story_cards")
+ENGINE_QUEUE_ONLY = os.getenv("ENGINE_QUEUE_ONLY", "0").strip().lower() in {"1", "true", "yes", "on"}
+
 META_ACCESS_TOKEN = os.getenv("META_ACCESS_TOKEN", "")
 META_IG_USER_ID   = os.getenv("META_IG_USER_ID", "")
+
+# Buffer (engine scheduler, Phase 2) — personal API key from shared.publish.buffer.com/settings/api.
+# Server-side equivalent of the studio's local.properties buffer.apiKey.
+BUFFER_API_TOKEN = os.getenv("BUFFER_API_TOKEN", "")
 
 TIKTOK_ACCESS_TOKEN = os.getenv("TIKTOK_ACCESS_TOKEN", "")
 
 # Throwaway account credentials used during recording runs
 ACCOUNT_EMAIL_DOMAIN = os.getenv("ACCOUNT_EMAIL_DOMAIN", "mailinator.com")
 ACCOUNT_PASSWORD     = os.getenv("ACCOUNT_PASSWORD", "TestPass123!")
+
+# Phase 5 sources (marketing/) — Bluesky anchored harvest + TasteDive similar.
+# Server-side equivalents of the studio's local.properties bluesky.*/tastedive.*.
+BLUESKY_HANDLE = os.getenv("BLUESKY_HANDLE", "")
+BLUESKY_APP_PASSWORD = os.getenv("BLUESKY_APP_PASSWORD", "")
+TASTEDIVE_API_KEY = os.getenv("TASTEDIVE_API_KEY", "")
 
 # -------------------------------------------------------------------
 # Web (bingewise-web mobile UI) capture settings

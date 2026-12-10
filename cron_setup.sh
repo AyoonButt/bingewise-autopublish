@@ -20,8 +20,8 @@ mkdir -p "$LOG_DIR"
 # ffmpeg/ffprobe (installed via brew) are found by the pipeline.
 CRON_PATH="PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
-CAPTURE_JOB="0 10 * * 2 $CRON_PATH && cd \"$SCRIPT_DIR\" && $PYTHON capture/auto_capture.py >> \"$LOG_DIR/cron.log\" 2>&1"
-WATCHER_JOB="@reboot $CRON_PATH && cd \"$SCRIPT_DIR\" && $PYTHON process/watcher.py >> \"$LOG_DIR/watcher.log\" 2>&1 &"
+CAPTURE_JOB="0 10 * * 2 $CRON_PATH && cd \"$SCRIPT_DIR\" && $PYTHON video/capture/mobile/auto_capture.py >> \"$LOG_DIR/cron.log\" 2>&1"
+WATCHER_JOB="@reboot $CRON_PATH && cd \"$SCRIPT_DIR\" && $PYTHON video/edit/watcher.py >> \"$LOG_DIR/watcher.log\" 2>&1 &"
 
 echo ""
 echo "=== BingeWise Auto-Publish Cron Setup ==="
@@ -47,5 +47,5 @@ fi
 
 echo ""
 echo "To start the watcher NOW (without rebooting):"
-echo "  nohup $PYTHON \"$SCRIPT_DIR/process/watcher.py\" >> \"$LOG_DIR/watcher.log\" 2>&1 &"
+echo "  nohup $PYTHON \"$SCRIPT_DIR/video/edit/watcher.py\" >> \"$LOG_DIR/watcher.log\" 2>&1 &"
 echo ""
