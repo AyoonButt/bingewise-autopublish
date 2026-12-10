@@ -44,6 +44,25 @@ ACCOUNT_EMAIL_DOMAIN = os.getenv("ACCOUNT_EMAIL_DOMAIN", "mailinator.com")
 ACCOUNT_PASSWORD     = os.getenv("ACCOUNT_PASSWORD", "TestPass123!")
 
 # -------------------------------------------------------------------
+# Web (bingewise-web mobile UI) capture settings
+# -------------------------------------------------------------------
+WEB_BASE_URL = os.getenv("WEB_BASE_URL", "http://localhost:3000").rstrip("/")
+WEB_HEADLESS = os.getenv("WEB_HEADLESS", "1").strip().lower() not in {"0", "false", "no"}
+WEB_MAX_CONCURRENCY = int(os.getenv("WEB_MAX_CONCURRENCY", "2"))
+WEB_VIEWPORT_WIDTH = int(os.getenv("WEB_VIEWPORT_WIDTH", "390"))
+WEB_VIEWPORT_HEIGHT = int(os.getenv("WEB_VIEWPORT_HEIGHT", "844"))
+WEB_DEVICE_SCALE_FACTOR = float(os.getenv("WEB_DEVICE_SCALE_FACTOR", "3"))
+WEB_USER_AGENT = os.getenv(
+    "WEB_USER_AGENT",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1",
+)
+WEB_RECORD_VIDEO = os.getenv("WEB_RECORD_VIDEO", "1").strip().lower() not in {"0", "false", "no"}
+WEB_NAV_TIMEOUT_MS = int(os.getenv("WEB_NAV_TIMEOUT_MS", "30000"))
+WEB_ACTION_TIMEOUT_MS = int(os.getenv("WEB_ACTION_TIMEOUT_MS", "10000"))
+# Optional: where to store raw web recordings before concat into INCOMING_DIR
+WEB_RECORDINGS_DIR = os.getenv("WEB_RECORDINGS_DIR", "./web_recordings")
+
+# -------------------------------------------------------------------
 # Shared coordinates — map once with Pointer Location
 # (Developer Options → Pointer Location → ON, tap element, read X,Y)
 # Coordinates marked MAP need to be set before first run.

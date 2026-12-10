@@ -1,0 +1,27 @@
+{
+  "domain": "justwatch.com",
+  "pulled": "2026-12-10",
+  "mail": [
+    "Google Workspace",
+    "Amazon SES"
+  ],
+  "verifications": [
+    "Google (Search Console or Workspace)",
+    "Anthropic",
+    "Pinterest",
+    "Microsoft 365"
+  ],
+  "other_verifications": [
+    "revenuecat-domain-verification-puzBywudffUBF4aP0s3n",
+    "have-i-been-pwned-verification"
+  ],
+  "subdomains": [
+    {
+      "subdomain": "support.justwatch.com",
+      "cname": "cname.support.site",
+      "tool": null
+    }
+  ],
+  "dmarc": "v=DMARC1; p=quarantine; pct=100; rua=mailto:re+51e9fd89c8a1@inbound.dmarcdigests.com; sp=none;",
+  "note": "Mail tools come from SPF and MX records, verifications from TXT records, platforms from CNAMEs on common marketing subdomains. A record shows a tool was connected, not how it is used."
+}

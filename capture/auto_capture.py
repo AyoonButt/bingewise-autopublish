@@ -177,7 +177,32 @@ def main():
         default="anime_feed",
         help="Choreography module name (default: anime_feed)"
     )
+    parser.add_argument(
+        "--backend",
+        choices=["android", "web"],
+        default="android",
+        help="Capture backend: android (ADB device) or web (bingewise-web mobile UI)",
+    )
+    parser.add_argument("--count", type=int, default=1, help="Web backend: number of runs")
+    parser.add_argument("--concurrency", type=int, default=1, help="Web backend: parallel runs")
     args = parser.parse_args()
+    if args.backend == "web":
+        from capture.web_auto_capture import run_one
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        jobs = [(args.choreography, i) for i in range(args.count)]
+        results, errors = [], []
+        with ThreadPoolExecutor(max_workers=max(1, args.concurrency)) as ex:
+            futs = {ex.submit(run_one, name, i): (name, i) for name, i in jobs}
+            for fut in as_completed(futs):
+                name, i = futs[fut]
+                try:
+                    results.append(fut.result())
+                except Exception as e:
+                    log.error("Web run failed for %s #%s: %s", name, i, e, exc_info=True)
+                    errors.append(str(e))
+        if errors:
+            raise SystemExit(1)
+        return
     run(args.choreography)
 
 

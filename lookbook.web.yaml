@@ -1,0 +1,40 @@
+# Web (bingewise-web mobile UI) niche config for the NEW onboarding (v2).
+# Used by capture/web_auto_capture.py + choreography/web_lookbook_loader.py.
+#
+# Schema focuses on new onboarding: region/language/rating/streaming/stay-connected,
+# plus vibe-check seeding and capture settings. Old mobile-only duration/date/genre-chip
+# fields are intentionally not used.
+
+niches:
+  - id: 1
+    slug: anime_feed
+    genre_prompt: "Anime"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Demon Slayer"
+      - "Attack on Titan"
+      - "Jujutsu Kaisen"
+      - "One Piece"
+      - "Naruto"
+      - "My Hero Academia"
+      - "Chainsaw Man"
+      - "Tokyo Ghoul"
+      - "Fullmetal"
+      - "Hunter x Hunter"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [16, 28, 12]
+    search_terms:
+      - { query: "Demon Slayer", action: "like" }
+      - { query: "Attack on Titan", action: "like" }
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8

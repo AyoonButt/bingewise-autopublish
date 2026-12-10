@@ -1,0 +1,16 @@
+{
+  "domain": "serializd.com",
+  "pulled": "2026-12-10",
+  "urls": 20000,
+  "locales": [],
+  "families": [
+    {
+      "family": "/show",
+      "pages": 19996
+    },
+    {
+      "family": "/blog",
+      "pages": 4
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "domain": "serializd.com",
+  "pulled": "2026-12-10",
+  "source": "live",
+  "note": "Heuristic. Confirm the industry with the user, then load references/industries/<pack>.md. A company can fit two packs (a marketplace for local services).",
+  "packs": [
+    {
+      "pack": "mobile-apps-games",
+      "score": 3,
+      "reasons": [
+        "weak page: apps.apple.com",
+        "weak page: play.google.com/store",
+        "schema: MobileApplication"
+      ]
+    },
+    {
+      "pack": "games-pc-console",
+      "score": 1,
+      "reasons": [
+        "weak page: press kit",
+        "weak page: discord.gg"
+      ]
+    },
+    {
+      "pack": "media-creators",
+      "score": 1,
+      "reasons": [
+        "page: episodes?"
+      ]
+    }
+  ],
+  "tools": [],
+  "linked_tools": [],
+  "schema_types": [
+    "Organization",
+    "WebSite",
+    "MobileApplication",
+    "Offer",
+    "FAQPage",
+    "Question",
+    "Answer"
+  ]
+}

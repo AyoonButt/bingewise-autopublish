@@ -1,0 +1,27 @@
+{
+  "domain": "letterboxd.com",
+  "pulled": "2026-12-10",
+  "mail": [
+    "Google Workspace",
+    "Zendesk"
+  ],
+  "verifications": [
+    "Apple",
+    "Meta Business (ads, commerce)",
+    "Google (Search Console or Workspace)",
+    "Anthropic"
+  ],
+  "other_verifications": [
+    "yahoo-verification-key",
+    "twilio-domain-verification"
+  ],
+  "subdomains": [
+    {
+      "subdomain": "support.letterboxd.com",
+      "cname": "letterboxd.zendesk.com",
+      "tool": "Zendesk"
+    }
+  ],
+  "dmarc": "v=DMARC1; p=reject; pct=100; fo=1; rua=mailto:re+xsn92t3toam@dmarc.postmarkapp.com",
+  "note": "Mail tools come from SPF and MX records, verifications from TXT records, platforms from CNAMEs on common marketing subdomains. A record shows a tool was connected, not how it is used."
+}

@@ -1,0 +1,15 @@
+{
+  "domain": "serializd.com",
+  "pulled": "2026-12-10",
+  "mail": [
+    "Google Workspace",
+    "Mailgun"
+  ],
+  "verifications": [
+    "Google (Search Console or Workspace)"
+  ],
+  "other_verifications": [],
+  "subdomains": [],
+  "dmarc": "v=DMARC1; p=none; rua=mailto:admin@serializd.com; adkim=s; aspf=s",
+  "note": "Mail tools come from SPF and MX records, verifications from TXT records, platforms from CNAMEs on common marketing subdomains. A record shows a tool was connected, not how it is used."
+}
