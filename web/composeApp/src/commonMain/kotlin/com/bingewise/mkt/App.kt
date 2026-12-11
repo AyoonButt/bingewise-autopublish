@@ -66,6 +66,7 @@ import com.bingewise.mkt.model.WatchlistMediaItemDto as ApiMediaItem
 import com.bingewise.mkt.ui.StoryCardComposeHost
 import com.bingewise.mkt.ui.PipelineSection
 import com.bingewise.mkt.ui.LemmySection
+import com.bingewise.mkt.ui.RedditSection
 import com.bingewise.mkt.ui.TmdbListsSection
 import com.bingewise.mkt.ui.TmdbRecommendationsSection
 import com.bingewise.mkt.ui.ListManagementSection
@@ -146,7 +147,7 @@ private fun AppState() {
             kotlinx.browser.window.localStorage.setItem("mkt_last_tab", selectedSourceTab.toString())
         } catch (_: Throwable) {}
     }
-    val sourceTabs = listOf("Bluesky", "TMDB Lists", "Recommendations", "Lemmy", "All Lists")
+    val sourceTabs = listOf("Bluesky", "TMDB Lists", "Recommendations", "Lemmy", "Reddit", "All Lists")
 
     var demoRun by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -238,7 +239,8 @@ private fun AppState() {
                 "My ${d.watchlist.name} watchlist \u2014 what are you adding tonight? \u23EB  #bingewise #watchnight"
             }
         }
-        4 -> ListManagementSection(studioDb, client)
+        4 -> RedditSection()
+        5 -> ListManagementSection(studioDb, client)
     }
 
     WatchlistSearchSection(query, { query = it }, searching) { q ->

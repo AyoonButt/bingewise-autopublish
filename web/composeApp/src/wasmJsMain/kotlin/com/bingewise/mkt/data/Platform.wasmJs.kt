@@ -16,11 +16,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.browser.document
 import org.w3c.dom.HTMLAnchorElement
 
-actual fun platformHttpClient(): HttpClient = HttpClient(Js) {
+actual fun platformHttpClient(timeoutMillis: Long): HttpClient = HttpClient(Js) {
     install(HttpTimeout) {
-        requestTimeoutMillis = 30_000
+        requestTimeoutMillis = timeoutMillis
         connectTimeoutMillis = 10_000
-        socketTimeoutMillis = 30_000
+        socketTimeoutMillis = timeoutMillis
     }
     install(ContentNegotiation) {
         json(

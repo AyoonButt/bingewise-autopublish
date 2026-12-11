@@ -56,6 +56,7 @@ python3 -m unittest discover -s tests -v   # offline unit tests (fakes/mocks, no
 ## Docs
 
 - `docs/MARKETING_ENGINE_PLAN.md` — engine architecture, phases, run contract
+- `docs/REDDIT_SOURCING_PLAN.md` — Reddit list sourcing via agent-reach (`--mode reddit|reddit-anchored`)
 - `docs/README_WEB_CAPTURE.md` — web capture backend setup/ops
 - `docs/VIDEO_TYPE_PRODUCTION_PLAN.md`, `docs/bingewise-video-content-plan.md` — video content formats
 - `docs/MIGRATION_WEB_ONBOARDING_PLAN.md` — web onboarding migration plan

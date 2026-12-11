@@ -5,7 +5,7 @@ domain models (watchlists, Lemmy/Bluesky views, TMDB titles), API clients
 shared with the studio's run contract.
 """
 
-from shared.clients import LemmyApi, TasteDiveApi, TmdbApi, poster_url
+from shared.clients import AgentReachRedditApi, LemmyApi, RedditSourceError, TasteDiveApi, TmdbApi, poster_url
 from shared.models import (
     AnchoredSuggestion,
     BluThreadView,
@@ -13,6 +13,8 @@ from shared.models import (
     LemmyCommentView,
     LemmyPostView,
     ParsedPick,
+    RedditCommentView,
+    RedditPostView,
     TmdbTitle,
     Watchlist,
     WatchlistItem,
@@ -27,7 +29,9 @@ from shared.post_format import (
 
 __all__ = [
     "LemmyApi", "TmdbApi", "TasteDiveApi", "poster_url",
+    "AgentReachRedditApi", "RedditSourceError",
     "AnchoredSuggestion", "BluThreadView", "BlueskyPost", "LemmyCommentView",
-    "LemmyPostView", "ParsedPick", "TmdbTitle", "Watchlist", "WatchlistItem",
+    "LemmyPostView", "ParsedPick", "RedditCommentView", "RedditPostView",
+    "TmdbTitle", "Watchlist", "WatchlistItem",
     "DISPLAY_RULES", "PlatformPreset", "PostFormat", "StoryCardVariant", "default_cover_frames",
 ]

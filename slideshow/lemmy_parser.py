@@ -299,8 +299,12 @@ def _looks_like_bare_title(line: str) -> bool:
     if normalized in _SINGLE_WORD_BLACKLIST:
         return False
     if len(words) >= 4:
-        lowercase_words = sum(1 for w in words if w[:1].islower() and len(w) > 2)
-        if lowercase_words > len(words) * 0.6:
+        # Use original casing: `normalized` is lowercased, so checking it would
+        # reject every >=4-word Title Case title. Sentence-case prose still
+        # trips the threshold because most of its words start lowercase.
+        orig_words = [w for w in re.split(r"\s+", line.strip()) if w]
+        lowercase_words = sum(1 for w in orig_words if w[:1].islower() and len(w) > 2)
+        if lowercase_words > len(orig_words) * 0.6:
             return False
     return not any(normalized.startswith(m) or m in normalized for m in _PROSE_MARKERS) and not any(
         normalized == tok or normalized.startswith(tok) or tok in normalized for tok in _NON_TITLE_TOKENS

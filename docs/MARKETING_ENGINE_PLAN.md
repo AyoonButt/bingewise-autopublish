@@ -46,6 +46,7 @@ slideshow frames and as cards inside video content.
 | Hosted web control plane + scheduler worker | `marketing/server.py`, `marketing/scheduler.py` | ✅ Phase 4 |
 | PostQualityFilter / Bluesky / TasteDive / campaigns | `marketing/{quality,bluesky_parser,campaigns}.py`, `clients.py` | ✅ Phase 5 |
 | Approval gate, retries, queue stats | `marketing/bridge.py`, `scheduler.py` | ✅ Phase 6 |
+| Reddit list sourcing via agent-reach | `slideshow/reddit_parser.py`, `shared/clients.AgentReachRedditApi` | ✅ Phases 1–2 (see `docs/REDDIT_SOURCING_PLAN.md`) |
 
 **Source-of-truth decision (made in Phase 2):** `web/` (vendored)
 is canonical; the sibling `../web` is frozen/archive. All studio

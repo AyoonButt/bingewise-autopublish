@@ -1,0 +1,9 @@
+{
+  "ok": false,
+  "channel": "reddit",
+  "action": "search",
+  "error": {
+    "code": "RATE_LIMITED",
+    "hint": "retry_after_seconds"
+  }
+}

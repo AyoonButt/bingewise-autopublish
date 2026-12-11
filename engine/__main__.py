@@ -45,9 +45,10 @@ def _queue_dir() -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python3 -m engine", description=__doc__)
     parser.add_argument("--mode", choices=["community", "anchored", "vote", "storycards",
-                                            "bluesky", "tastedive", "campaign"], default="community")
+                                            "bluesky", "tastedive", "reddit", "reddit-anchored",
+                                            "campaign"], default="community")
     parser.add_argument("--slug", default=None, help="campaign mode: niche slug, e.g. neon_cyberpunk")
-    parser.add_argument("--query", default=None, help="bluesky/tastedive mode: search query")
+    parser.add_argument("--query", default=None, help="bluesky/tastedive/reddit mode: search query")
     parser.add_argument("--story-cards-dir", default=None,
                         help="storycards mode: folder of story-card PNG exports (cover first, optional cta*)")
     parser.add_argument("--list-queue", action="store_true", help="List shared engine queue runs and exit")
@@ -70,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--interval", type=float, default=60.0, help="Scheduler poll interval seconds")
     parser.add_argument("--allow-drafts", action="store_true",
                         help="With --schedule-worker: also publish unapproved drafts")
-    parser.add_argument("--community", default="movies", help="Lemmy community (no '!'), e.g. moviesuggestions")
+    parser.add_argument("--community", default=None, help="Lemmy community (no '!') / reddit subreddit (no 'r/'), e.g. moviesuggestions")
     parser.add_argument("--instance", default=os.getenv("LEMMY_INSTANCE", "lemmy.world"))
     parser.add_argument("--format", default="COUNTDOWN", help="COUNTDOWN|TRY_THESE|SPOTLIGHT|VERSUS|THEME|BUNDLE")
     parser.add_argument("--count", type=int, default=12, help="Vote-aggregate: number of picks")
@@ -225,6 +226,14 @@ def main(argv: list[str] | None = None) -> int:
         report = PipelineReport(fetched_count=len(wl.items) + len(wl.unresolved_items),
                                 passed_gate_count=1, resolved_count=len(wl.items),
                                 pending_count=len(wl.unresolved_items), watchlists=[wl])
+    elif args.mode == "reddit":
+        report = pipeline.run_reddit_community(
+            subreddit=args.community or "", query=args.query or "",
+            limit=max(1, args.count))
+    elif args.mode == "reddit-anchored":
+        report = pipeline.run_reddit_anchored(
+            subreddit=args.community or "", query=args.query or "",
+            limit=max(1, args.count))
     elif args.mode == "vote":
         try:
             watchlist = pipeline.build_vote_aggregate(count=args.count, vote_count_gte=args.min_votes, name=args.name)
@@ -236,9 +245,9 @@ def main(argv: list[str] | None = None) -> int:
             resolved_count=len(watchlist.items), watchlists=[watchlist],
         )
     elif args.mode == "anchored":
-        report = pipeline.run_anchored(args.instance, args.community)
+        report = pipeline.run_anchored(args.instance, args.community or "movies")
     else:
-        report = pipeline.run_community(args.instance, args.community)
+        report = pipeline.run_community(args.instance, args.community or "movies")
 
     plans = [create_run(wl, fmt, deep_link=args.deep_link) for wl in report.watchlists]
     out_path = args.out or os.path.join("marketing_out", f"{args.mode}_plan.json")

@@ -14,11 +14,13 @@ Python and is not ported.
 
 from __future__ import annotations
 
+import json
 import logging
-
+import os
 import re
+import subprocess
 
-from .models import BluThreadView, BlueskyPost, LemmyCommentView, LemmyPostView, TmdbTitle
+from .models import BluThreadView, BlueskyPost, LemmyCommentView, LemmyPostView, RedditPostView, TmdbTitle
 
 log = logging.getLogger(__name__)
 
@@ -227,6 +229,66 @@ class TasteDiveApi:
             "youtube_url": payload.get("yUrl"),
             "youtube_id": payload.get("yID"),
         }
+
+
+class RedditSourceError(Exception):
+    """agent-reach failure, carrying its machine error code (RATE_LIMITED, NEED_LOGIN, ...)."""
+
+    def __init__(self, code: str, message: str = ""):
+        self.code = code or "UNKNOWN"
+        super().__init__(f"{self.code}: {message}" if message else self.code)
+
+
+def _default_reddit_runner(argv: list[str], timeout: float) -> str:
+    result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    return result.stdout
+
+
+class AgentReachRedditApi:
+    """Reddit sourcing via the `agent-reach` CLI (subprocess, JSON stdout).
+
+    `runner(argv, timeout) -> stdout` is injectable so tests run offline with
+    canned output, mirroring the session-injectable HTTP clients above. Any
+    failure raises RedditSourceError; callers fail soft (see pipeline).
+    """
+
+    def __init__(self, binary: str | None = None, runner=None, timeout: float | None = None):
+        self._binary = binary or os.getenv("AGENT_REACH_BIN", "agent-reach")
+        self._runner = runner or _default_reddit_runner
+        self._timeout = timeout if timeout is not None else float(os.getenv("REDDIT_TIMEOUT_SECONDS", "120"))
+
+    def _call(self, action: str, *args: str) -> dict:
+        argv = [self._binary, "reddit", action, *args]
+        try:
+            out = self._runner(argv, self._timeout)
+        except FileNotFoundError as exc:
+            raise RedditSourceError("NEED_SETUP", f"agent-reach binary not found: {exc}") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise RedditSourceError("TIMEOUT", f"agent-reach reddit {action} timed out after {self._timeout}s") from exc
+        try:
+            data = json.loads(out)
+        except (ValueError, TypeError) as exc:
+            raise RedditSourceError("BAD_OUTPUT", "agent-reach returned non-JSON output") from exc
+        if not data.get("ok"):
+            err = data.get("error") or {}
+            raise RedditSourceError(err.get("code", "UNKNOWN"), err.get("hint") or err.get("message") or "")
+        return data
+
+    def search(self, query: str, limit: int = 25) -> list[RedditPostView]:
+        data = self._call("search", query, "--limit", str(max(1, int(limit))))
+        return [RedditPostView.from_agentreach_json(i) for i in data.get("items") or []]
+
+    def read(self, target: str) -> RedditPostView:
+        data = self._call("read", target)
+        items = data.get("items") or []
+        if not items:
+            raise RedditSourceError("NOT_FOUND", target)
+        return RedditPostView.from_agentreach_json(items[0])
+
+    def subreddit(self, name: str, limit: int = 25) -> list[RedditPostView]:
+        name = name.strip().removeprefix("r/")
+        data = self._call("subreddit", name, "--limit", str(max(1, int(limit))))
+        return [RedditPostView.from_agentreach_json(i) for i in data.get("items") or []]
 
 
 def poster_url(poster_path: str | None, image_base: str = TMDB_IMAGE_BASE) -> str | None:

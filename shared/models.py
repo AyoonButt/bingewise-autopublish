@@ -12,6 +12,7 @@ the pipeline hands to runs/slideshow/publish.
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -233,6 +234,91 @@ class BluThreadView:
         return cls(
             post=BlueskyPost.from_api_json(payload.get("post") or {}),
             replies=[cls.from_api_json(r) for r in (payload.get("replies") or [])],
+        )
+
+
+# ---------------------------------------------------------------------------
+# Reddit normalized views (agent-reach reddit search/read items)
+# ---------------------------------------------------------------------------
+
+_COUNT_TOKEN = re.compile(r"([\d,]+(?:\.\d+)?)\s*([kKmM])?")
+_POINTS_RE = re.compile(r"·\s*([\d,]+(?:\.\d+)?[kKmM]?)\s+points?\b")
+_COMMENTS_RE = re.compile(r"·\s*([\d,]+(?:\.\d+)?[kKmM]?)\s+comments?\b")
+_SUBREDDIT_URL_RE = re.compile(r"/r/([A-Za-z0-9_]+)/")
+_SUBREDDIT_TITLE_RE = re.compile(r":\s*r/([A-Za-z0-9_]+)\s*$")
+_SUBREDDIT_HEADER_RE = re.compile(r"\bin r/([A-Za-z0-9_]+)\b")
+_TITLE_SUFFIX_RE = re.compile(r"\s*:\s*r/[A-Za-z0-9_]+\s*$")
+
+
+def parse_count_token(token: str) -> int:
+    """'195' | '1,234' | '1.2k' | '2.5M' -> int (0 on garbage)."""
+    m = _COUNT_TOKEN.search(token or "")
+    if not m:
+        return 0
+    try:
+        value = float(m.group(1).replace(",", ""))
+    except ValueError:
+        return 0
+    suffix = (m.group(2) or "").lower()
+    if suffix == "k":
+        value *= 1_000
+    elif suffix == "m":
+        value *= 1_000_000
+    return int(value)
+
+
+def clean_reddit_title(title: str) -> str:
+    """Drop the agent-reach search-title suffix ' : r/<sub>' (end-anchored)."""
+    return _TITLE_SUFFIX_RE.sub("", title or "").strip()
+
+
+@dataclass
+class RedditCommentView:
+    author: str
+    score: int
+    body: str
+
+
+@dataclass
+class RedditPostView:
+    title: str
+    url: str
+    author: str = ""
+    published_at: str | None = None
+    text: str = ""
+    score: int = 0
+    subreddit: str = ""
+    num_comments: int = 0
+
+    @classmethod
+    def from_agentreach_json(cls, payload: dict) -> "RedditPostView":
+        text = payload.get("text") or ""
+        url = payload.get("url") or ""
+        title = payload.get("title") or ""
+
+        def _header_count(pattern) -> int:
+            m = pattern.search(text)
+            return parse_count_token(m.group(1)) if m else 0
+
+        subreddit = ""
+        m = _SUBREDDIT_URL_RE.search(url) or _SUBREDDIT_TITLE_RE.search(title) or _SUBREDDIT_HEADER_RE.search(text)
+        if m:
+            subreddit = m.group(1)
+
+        published_at = payload.get("published_at")
+        if not published_at:
+            published_at = ((payload.get("raw") or {}).get("source") or {}).get("published")
+
+        author = (payload.get("author") or "").removeprefix("u/")
+        return cls(
+            title=title,
+            url=url,
+            author=author,
+            published_at=published_at,
+            text=text,
+            score=_header_count(_POINTS_RE),
+            subreddit=subreddit,
+            num_comments=_header_count(_COMMENTS_RE),
         )
 
 

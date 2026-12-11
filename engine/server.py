@@ -13,6 +13,8 @@ server-side on the autopublish host:
   POST   /queue/<run_id>/approve  -> run (draft -> queued)
   POST   /queue/<run_id>/schedule {scheduled_at} -> run
   POST   /queue/<run_id>/publish  ?provider=direct|buffer -> result
+  POST   /source/reddit           {mode: community|anchored, subreddit?, query?, limit?, format?}
+                                  -> {report..., queued_runs: [draft runs enqueued]}
 
 Auth: if ENGINE_API_TOKEN is set, requests need header
 `X-Engine-Token: <token>` (or `Authorization: Bearer <token>`). Without a
@@ -42,7 +44,7 @@ _PATCHABLE = ("scheduled_at", "caption", "platform", "deep_link")
 
 
 def make_server(queue_dir: str, host: str = "127.0.0.1", port: int = 8790,
-                token: str = "", static_dir: str | None = None) -> ThreadingHTTPServer:
+                token: str = "", static_dir: str | None = None, pipeline=None) -> ThreadingHTTPServer:
     token = token or os.getenv("ENGINE_API_TOKEN", "")
     if not token and host not in _LOOPBACK:
         raise ValueError(
@@ -51,6 +53,18 @@ def make_server(queue_dir: str, host: str = "127.0.0.1", port: int = 8790,
         )
     queue = RunQueue(queue_dir)
     static_root = os.path.abspath(static_dir) if static_dir else None
+    _pipeline_holder = [pipeline]  # reddit sourcing pipeline, lazy (injectable for tests)
+
+    def _get_pipeline():
+        if _pipeline_holder[0] is None:
+            from slideshow.pipeline import MarketingPipeline
+
+            try:
+                from config import TMDB_API_KEY as _tmdb_key
+            except Exception:
+                _tmdb_key = os.getenv("TMDB_API_KEY", "")
+            _pipeline_holder[0] = MarketingPipeline(tmdb_api_key=_tmdb_key or "")
+        return _pipeline_holder[0]
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "MarketingEngine/1.0"
@@ -120,6 +134,57 @@ def make_server(queue_dir: str, host: str = "127.0.0.1", port: int = 8790,
             self.end_headers()
             self.wfile.write(body)
 
+        def _reddit_source(self, body: dict):
+            """POST /source/reddit — run reddit sourcing server-side (the browser
+            cannot call Reddit/agent-reach directly) and enqueue draft runs.
+
+            Body: {mode: "community"|"anchored", subreddit?, query?, limit?,
+                   format?, deep_link?, enqueue? (default true)}
+            Pipeline fetch failures fail soft inside the pipeline and come
+            back as report.warnings with no queued runs (still HTTP 200).
+            """
+            mode = str(body.get("mode") or "community").strip()
+            if mode not in ("community", "anchored"):
+                return self._send_json({"error": "mode must be 'community' or 'anchored'"}, 400)
+            try:
+                limit = int(body.get("limit") or 12)
+            except (TypeError, ValueError):
+                return self._send_json({"error": "limit must be an integer"}, 400)
+            limit = max(1, min(50, limit))
+            from shared.post_format import PostFormat
+
+            fmt_name = str(body.get("format") or "COUNTDOWN").upper()
+            try:
+                fmt = PostFormat[fmt_name]
+            except KeyError:
+                return self._send_json(
+                    {"error": f"unknown format {fmt_name!r} (want one of {[f.name for f in PostFormat]})"}, 400)
+            subreddit = str(body.get("subreddit") or "").strip().removeprefix("r/")
+            query = str(body.get("query") or "")
+            deep_link = body.get("deep_link") or None
+
+            pipe = _get_pipeline()
+            try:
+                if mode == "community":
+                    report = pipe.run_reddit_community(subreddit=subreddit, query=query, limit=limit)
+                else:
+                    report = pipe.run_reddit_anchored(subreddit=subreddit, query=query, limit=limit)
+            except Exception as exc:
+                return self._send_json({"error": str(exc)}, 502)
+
+            queued = []
+            if body.get("enqueue", True):
+                from slideshow.runs import create_run
+
+                for wl in report.watchlists:
+                    saved = queue.enqueue(create_run(wl, fmt, deep_link=deep_link))
+                    saved.pop("_queue_path", None)
+                    queued.append(saved)
+            payload = report.to_dict()
+            payload["format"] = fmt.name
+            payload["queued_runs"] = queued
+            return self._send_json(payload, 201 if queued else 200)
+
         def do_POST(self):
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
@@ -137,6 +202,9 @@ def make_server(queue_dir: str, host: str = "127.0.0.1", port: int = 8790,
                 saved = queue.enqueue(normalize_plan(dict(run)))
                 saved.pop("_queue_path", None)
                 return self._send_json(saved, 201)
+
+            if path == "/source/reddit":
+                return self._reddit_source(body)
 
             if not path.startswith("/queue/"):
                 return self._send_json({"error": f"not found: {path}"}, 404)

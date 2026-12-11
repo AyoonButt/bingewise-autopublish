@@ -38,7 +38,8 @@ from dataclasses import dataclass, field
 
 from . import lemmy_parser as lp
 from . import quality as quality_filter
-from shared.models import ParsedPick, Watchlist, WatchlistItem
+from . import reddit_parser as rp
+from shared.models import ParsedPick, Watchlist, WatchlistItem, clean_reddit_title
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +95,7 @@ def _extract_year(candidate: str) -> int | None:
 class MarketingPipeline:
     def __init__(self, lemmy=None, tmdb=None, tmdb_api_key: str = "",
                  bluesky_api=None, tastedive_api=None, tastedive_api_key: str = "",
+                 reddit_api=None,
                  apply_quality_filter: bool = True):
         self._lemmy = lemmy
         self._tmdb = tmdb
@@ -101,6 +103,7 @@ class MarketingPipeline:
         self._bluesky_api = bluesky_api
         self._tastedive_api = tastedive_api
         self._tastedive_api_key = tastedive_api_key
+        self._reddit_api = reddit_api
         self._apply_quality_filter = apply_quality_filter
 
     # -- client accessors (lazy real clients; fakes inject directly) ----------------
@@ -120,6 +123,14 @@ class MarketingPipeline:
 
             self._tmdb = TmdbApi(self._tmdb_api_key)
         return self._tmdb
+
+    @property
+    def reddit(self):
+        if self._reddit_api is None:
+            from shared.clients import AgentReachRedditApi
+
+            self._reddit_api = AgentReachRedditApi()
+        return self._reddit_api
 
     # -- community list pipeline ----------------------------------------------------
 
@@ -394,6 +405,171 @@ class MarketingPipeline:
             items=items,
             unresolved_items=unresolved,
         )
+
+    # -- Reddit sourcing via agent-reach (docs/REDDIT_SOURCING_PLAN.md) ----------------
+
+    def _fetch_reddit_posts(self, subreddit: str, query: str, limit: int):
+        subreddit = (subreddit or "").strip().removeprefix("r/")
+        if query and query.strip():
+            posts = self.reddit.search(query.strip(), limit)
+        elif subreddit:
+            posts = self.reddit.subreddit(subreddit, limit)
+        else:
+            posts = self.reddit.search("best movies", limit)
+        if subreddit:
+            wanted = subreddit.lower()
+            posts = [p for p in posts if not p.subreddit or p.subreddit.lower() == wanted]
+        return posts, subreddit
+
+    def run_reddit_community(self, subreddit: str = "", query: str = "", limit: int = 25) -> PipelineReport:
+        report = PipelineReport()
+        try:
+            views, subreddit = self._fetch_reddit_posts(subreddit, query, limit)
+        except Exception as exc:  # fail soft: agent-reach errors are warnings, not crashes
+            report.warnings.append(f"Reddit fetch failed: {exc}")
+            return report
+        report.fetched_count = len(views)
+        if not views:
+            report.warnings.append("No Reddit posts returned (check agent-reach login/rate limit).")
+
+        gate_passing: list[tuple] = []  # (post, picks, confidence, source_type)
+        for post in views:
+            title = clean_reddit_title(post.title)
+            selftext = rp.selftext_of(post)
+            picks = rp.parse_list(post)
+            source_type = "reddit"
+            if len(picks) < 2:
+                comment_picks = rp.top_comment_list_picks(post)
+                if len(comment_picks) >= 3:
+                    picks, source_type = comment_picks, "reddit_comment_list"
+            if self._apply_quality_filter:
+                # Link posts carry the list in the top comment, not the OP body
+                # (often just a URL) — judge quality on where the list lives.
+                qbody = selftext
+                if source_type == "reddit_comment_list":
+                    blocks = rp.comments_of(post)
+                    qbody = blocks[0].body if blocks else selftext
+                q = quality_filter.evaluate(title, qbody, subreddit or post.subreddit, post.score)
+                if not q.passed:
+                    report.filtered_by_quality += 1
+                    continue
+            confidence = rp.compute_list_confidence(post, len(picks))
+            if source_type == "reddit_comment_list" and len(picks) >= 5:
+                # An explicit numbered ranking in the top comment is stronger
+                # evidence than the (often link-only) OP title marker the
+                # shared formula scores — anchored harvest bypasses the gate
+                # on the same reasoning. Scoped to this subtype only.
+                confidence = max(confidence, 0.85)
+            if confidence >= lp.GATE:
+                report.passed_gate_count += 1
+                gate_passing.append((post, picks, confidence, source_type))
+
+        if report.filtered_by_quality > 0:
+            report.warnings.append(
+                f"{report.filtered_by_quality} posts filtered by content classifier (non-media content).")
+
+        if not gate_passing:
+            report.warnings.append(
+                f"No post cleared the list_confidence gate ({lp.GATE}) for r/{subreddit or '*'} query={query!r}.")
+            return report
+
+        for post, picks, confidence, source_type in gate_passing:
+            items, unresolved, resolved, pending = self._resolve_and_build(picks, report.warnings)
+            report.resolved_count += resolved
+            report.pending_count += pending
+            ordering = "ranked" if any(p.rank > 0 for p in picks) else "unordered"
+            title = clean_reddit_title(post.title)
+            report.watchlists.append(Watchlist(
+                name=title,
+                description=(
+                    f"From {title} (r/{post.subreddit or subreddit}) "
+                    f"\u2014 confidence {_round2(confidence)}"),
+                cover_color=_COVER_PALETTE[abs(hash(post.url)) % len(_COVER_PALETTE)],
+                source_kind="reddit",
+                source_params={
+                    "type": source_type, "author": post.author,
+                    "subreddit": post.subreddit or subreddit, "permalink": post.url,
+                    "ordering": ordering,
+                },
+                ordering_by=ordering,
+                items=items,
+                unresolved_items=unresolved,
+            ))
+        report.source_post_id = abs(hash(gate_passing[0][0].url))
+        return report
+
+    def run_reddit_anchored(self, subreddit: str = "", query: str = "", limit: int = 25) -> PipelineReport:
+        report = PipelineReport()
+        try:
+            views, subreddit = self._fetch_reddit_posts(
+                subreddit, query if query.strip() else "movies like", limit)
+        except Exception as exc:  # fail soft, as in run_reddit_community
+            report.warnings.append(f"Reddit fetch failed: {exc}")
+            return report
+        report.fetched_count = len(views)
+
+        candidates = [
+            v for v in views
+            if lp.is_anchored_request(clean_reddit_title(v.title), rp.selftext_of(v))
+        ]
+        if not candidates:
+            report.warnings.append(
+                f"No recommendation-request post found for query={query!r} in r/{subreddit or '*'}.")
+            return report
+        # Search text only excerpts top comments (unlike Lemmy's full comment
+        # API), so pick the candidate by harvest yield, score as tiebreak.
+        # Fetch fuller comments via read() only for sparse threads (<=3 tries).
+        request, suggestions = None, []
+        for candidate in sorted(candidates, key=lambda v: v.score, reverse=True)[:3]:
+            blocks = rp.comments_of(candidate)
+            if len(blocks) < 3:
+                try:
+                    fuller = self.reddit.read(candidate.url)
+                    if fuller and len(rp.comments_of(fuller)) > len(blocks):
+                        candidate = fuller
+                except Exception as exc:
+                    report.warnings.append(f"Reddit read for fuller comments failed: {exc}")
+            harvested = rp.harvest_top_comments(candidate)
+            if len(harvested) > len(suggestions):
+                request, suggestions = candidate, harvested
+        if request is None:
+            request = max(candidates, key=lambda v: v.score)
+            suggestions = rp.harvest_top_comments(request)
+        report.source_post_id = abs(hash(request.url))
+        post_title = clean_reddit_title(request.title)
+        if not suggestions:
+            report.warnings.append(
+                "No usable top-comment suggestions harvested from the Reddit thread. "
+                "Try a different post or subreddit.")
+            return report
+        report.passed_gate_count = 1
+
+        picks = [
+            ParsedPick(rank=i + 1, raw_text=s.raw_text, title_candidate=s.title_candidate,
+                       parsed_media_type=None, confidence=s.confidence)
+            for i, s in enumerate(suggestions)
+        ]
+        items, unresolved, resolved, pending = self._resolve_and_build(picks, report.warnings)
+        report.resolved_count, report.pending_count = resolved, pending
+        report.watchlists.append(Watchlist(
+            name=f"Answers \u00b7 {post_title}",
+            description=(
+                f"Reddit anchored harvest: {post_title} "
+                f"(r/{request.subreddit or subreddit}) \u2014 "
+                f"{len(suggestions)} suggestions from top comments "
+                f"(public-web text may truncate comments)"),
+            cover_color=_COVER_PALETTE[report.source_post_id % len(_COVER_PALETTE)],
+            source_kind="reddit",
+            source_params={
+                "type": "reddit_anchor", "author": request.author,
+                "subreddit": request.subreddit or subreddit, "permalink": request.url,
+                "ordering": "unordered",
+            },
+            ordering_by="unordered",
+            items=items,
+            unresolved_items=unresolved,
+        ))
+        return report
 
     # -- resolution ---------------------------------------------------------------------
 

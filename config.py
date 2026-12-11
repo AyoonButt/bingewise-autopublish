@@ -70,6 +70,11 @@ BLUESKY_HANDLE = os.getenv("BLUESKY_HANDLE", "")
 BLUESKY_APP_PASSWORD = os.getenv("BLUESKY_APP_PASSWORD", "")
 TASTEDIVE_API_KEY = os.getenv("TASTEDIVE_API_KEY", "")
 
+# Reddit sourcing (docs/REDDIT_SOURCING_PLAN.md) — via the agent-reach CLI
+# subprocess; no Reddit credentials (public-web backend by default).
+AGENT_REACH_BIN = os.getenv("AGENT_REACH_BIN", "agent-reach")
+REDDIT_TIMEOUT_SECONDS = int(os.getenv("REDDIT_TIMEOUT_SECONDS", "120"))
+
 # -------------------------------------------------------------------
 # Web (bingewise-web mobile UI) capture settings
 # -------------------------------------------------------------------
