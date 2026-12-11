@@ -2,6 +2,8 @@ package com.bingewise.mkt.data
 
 import kotlin.JsFun
 import kotlin.js.ExperimentalWasmJsInterop
+import kotlin.js.JsAny
+import kotlin.js.JsString
 
 /**
  * Installs a `window.fetch` shim that routes the dev-server proxy paths
@@ -155,3 +157,46 @@ import kotlin.js.ExperimentalWasmJsInterop
 }"""
 )
 external fun installTauriBridge(): Boolean
+
+// -- Rust log bridge (poll-based, mirroring saveViaDesktopShell's fire-and-
+//    store-in-global pattern; invoke() returns a Promise with no direct
+//    Kotlin await, so results land in window.__MS_RUST_LOGS__). ----------
+
+@OptIn(ExperimentalWasmJsInterop::class)
+@JsFun(
+    """(limit) => {
+    if (!window.__TAURI_INTERNALS__) return false;
+    window.__MS_RUST_LOGS__ = null;
+    window.__MS_RUST_LOGS_ERROR__ = null;
+    window.__TAURI_INTERNALS__.invoke('get_logs', { limit: limit })
+        .then(r => { window.__MS_RUST_LOGS__ = r; },
+              e => { window.__MS_RUST_LOGS_ERROR__ = String(e); });
+    return true;
+}"""
+)
+external fun startFetchRustLogs(limit: Int): Boolean
+
+@OptIn(ExperimentalWasmJsInterop::class)
+@JsFun(
+    """() => {
+    if (!window.__TAURI_INTERNALS__) return false;
+    window.__MS_RUST_LOGS__ = null;
+    window.__MS_RUST_LOGS_ERROR__ = null;
+    window.__TAURI_INTERNALS__.invoke('clear_logs')
+        .then(r => { window.__MS_RUST_LOGS__ = r; },
+              e => { window.__MS_RUST_LOGS_ERROR__ = String(e); });
+    return true;
+}"""
+)
+external fun startClearRustLogs(): Boolean
+
+@OptIn(ExperimentalWasmJsInterop::class)
+@JsFun("""() => window.__MS_RUST_LOGS__ || null""")
+external fun rustLogsResult(): JsAny?
+
+@OptIn(ExperimentalWasmJsInterop::class)
+@JsFun("""() => window.__MS_RUST_LOGS_ERROR__ || null""")
+external fun rustLogsError(): JsAny?
+
+/** JS string-or-null global -> Kotlin String? (null JsAny stays null). */
+internal fun JsAny?.asJsStringOrNull(): String? = (this as? JsString)?.toString()

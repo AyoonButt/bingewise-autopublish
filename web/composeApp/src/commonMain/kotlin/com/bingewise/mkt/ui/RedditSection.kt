@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bingewise.mkt.data.platformHttpClient
+import com.bingewise.mkt.ui.log.StudioLog
 import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -104,6 +105,7 @@ fun RedditSection() {
                 }
                 loading = false
             }.onFailure {
+                StudioLog.error("reddit", it.message ?: "search failed")
                 error = (it.message ?: "request failed") +
                     " — is the engine server running at $baseUrl? (python3 -m engine --serve)"
                 loading = false

@@ -339,6 +339,68 @@ class ServerTest(unittest.TestCase):
             finally:
                 server.shutdown()
 
+    def test_cors_proxy_routes(self):
+        calls = []
+
+        def fake_fetch(url, method, data, headers):
+            calls.append((url, method, data, headers))
+            return 200, {"Content-Type": "application/json"}, b'{"ok":true}'
+
+        with tempfile.TemporaryDirectory() as td:
+            server, base = self._start(td)
+            try:
+                with mock.patch("engine.server._proxy_fetch", fake_fetch):
+                    status, payload = self._req(base + "/lemmy/api/v3/post/list?limit=3")
+                    self.assertEqual((status, payload), (200, {"ok": True}))
+                    status, _ = self._req(base + "/buffer/graphql", "POST", {"query": "x"})
+                    self.assertEqual(status, 200)
+                    status, _ = self._req(base + "/tastedive/api/similar?q=Arrival")
+                    self.assertEqual(status, 200)
+                    status, _ = self._req(base + "/api/auth/login", "POST", {"username": "u"})
+                    self.assertEqual(status, 200)
+            finally:
+                server.shutdown()
+
+        self.assertEqual(calls[0][0], "https://lemmy.world/api/v3/post/list?limit=3")
+        self.assertEqual(calls[0][1], "GET")
+        self.assertEqual(calls[1][0], "https://api.buffer.com/graphql")
+        self.assertEqual(calls[1][1], "POST")
+        self.assertIn(b'"query"', calls[1][2])
+        self.assertEqual(calls[2][0], "https://tastedive.com/api/similar?q=Arrival")
+        tastedive_headers = {k.lower(): v for k, v in calls[2][3].items()}
+        self.assertEqual(tastedive_headers.get("referer"), "https://tastedive.com/read/api")
+        self.assertEqual(calls[3][0], "https://api-bingewise.com/api/auth/login")
+
+    def test_campaign_source_endpoint(self):
+        calls = []
+
+        def fake_enqueue_week(queue, slug, start=None):
+            calls.append((slug, start))
+            return [
+                {"run_id": "vid_1", "media_type": "video", "status": "draft", "source_slug": slug},
+                {"run_id": "run_1", "media_type": "slideshow", "status": "draft"},
+            ]
+
+        with tempfile.TemporaryDirectory() as td:
+            server, base = self._start(td)
+            try:
+                with mock.patch("engine.campaigns.enqueue_week", fake_enqueue_week):
+                    status, payload = self._req(base + "/source/campaign", "POST",
+                                                {"slug": "neon_cyberpunk", "week_start": "2026-12-14"})
+                    self.assertEqual(status, 201, payload)
+                    self.assertEqual(payload["count"], 2)
+                    self.assertEqual([r["media_type"] for r in payload["queued_runs"]],
+                                     ["video", "slideshow"])
+                    status, _ = self._req(base + "/source/campaign", "POST", {"slug": ""})
+                    self.assertEqual(status, 400)
+                    status, _ = self._req(base + "/source/campaign", "POST",
+                                          {"slug": "x", "week_start": "nope"})
+                    self.assertEqual(status, 400)
+            finally:
+                server.shutdown()
+
+        self.assertEqual(calls, [("neon_cyberpunk", date(2026, 12, 14))])
+
     def test_bluesky_anchored_pipeline(self):
         thread = mock.Mock()
         post = mock.Mock(text="What are some movies like Inception?",

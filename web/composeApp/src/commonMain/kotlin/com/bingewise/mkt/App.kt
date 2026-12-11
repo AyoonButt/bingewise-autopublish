@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,10 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,7 +63,11 @@ import com.bingewise.mkt.model.WatchlistMediaItemDto as ApiMediaItem
 import com.bingewise.mkt.ui.StoryCardComposeHost
 import com.bingewise.mkt.ui.PipelineSection
 import com.bingewise.mkt.ui.LemmySection
+import com.bingewise.mkt.ui.LogsSection
+import com.bingewise.mkt.ui.QueueSection
 import com.bingewise.mkt.ui.RedditSection
+import com.bingewise.mkt.ui.StudioNavDest
+import com.bingewise.mkt.ui.StudioSidebar
 import com.bingewise.mkt.ui.TmdbListsSection
 import com.bingewise.mkt.ui.TmdbRecommendationsSection
 import com.bingewise.mkt.ui.ListManagementSection
@@ -78,18 +79,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MarketingStudioApp() {
     MaterialTheme {
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text("Marketing Studio", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(
-                "Generate story-card marketing images from public BingeWise watchlists, then post/schedule them to Pinterest, Instagram and TikTok via Buffer.",
-                style = MaterialTheme.typography.bodyMedium
-            )
-
-            AppState()
-        }
+        AppState()
     }
 }
 
@@ -134,20 +124,39 @@ private fun AppState() {
     var publishing by remember { mutableStateOf(false) }
     var publishStatus by remember { mutableStateOf<String?>(null) }
 
-    var selectedSourceTab by remember {
+    // Sidebar destinations, grouped to mirror the repo layout
+    // (sourcing = slideshow/, library = watchlists, system = logs).
+    val destinations = listOf(
+        StudioNavDest("bluesky", "Bluesky", "Sourcing · slideshow", "Bluesky anchored harvest — recommendation threads become watchlists."),
+        StudioNavDest("lemmy", "Lemmy", "Sourcing · slideshow", "Lemmy lists + anchored \"movies like X\" harvest, TMDB-resolved."),
+        StudioNavDest("tmdb-lists", "TMDB Lists", "Sourcing · slideshow", "Curated TMDB lists, resolved to watchlists."),
+        StudioNavDest("recommendations", "Recommendations", "Sourcing · slideshow", "Seed titles → TMDB recommendations watchlist."),
+        StudioNavDest("reddit", "Reddit", "Sourcing · slideshow", "Reddit lists via the engine server (agent-reach) → draft queue runs."),
+        StudioNavDest("queue", "Queue & Publishing", "Publishing · engine", "Shared engine queue: approve, schedule and publish slideshow + video runs; enqueue campaign weeks or manual video runs."),
+        StudioNavDest("library", "Library", "Library", "All local lists + public watchlist search. Load one to open the detail/publish panel."),
+        StudioNavDest("logs", "Logs", "System", "In-app log buffer + Rust engine log file (desktop shell)."),
+    )
+    var selectedDest by remember {
         mutableStateOf(
             try {
-                kotlinx.browser.window.localStorage.getItem("mkt_last_tab")?.toIntOrNull() ?: 0
-            } catch (_: Throwable) { 0 }
+                kotlinx.browser.window.localStorage.getItem("mkt_destination")
+                    ?: when (kotlinx.browser.window.localStorage.getItem("mkt_last_tab")?.toIntOrNull()) {
+                        1 -> "tmdb-lists"
+                        2 -> "recommendations"
+                        3 -> "lemmy"
+                        4 -> "reddit"
+                        5 -> "library"
+                        else -> "bluesky"
+                    }
+            } catch (_: Throwable) { "bluesky" }
         )
     }
 
-    LaunchedEffect(selectedSourceTab) {
+    LaunchedEffect(selectedDest) {
         try {
-            kotlinx.browser.window.localStorage.setItem("mkt_last_tab", selectedSourceTab.toString())
+            kotlinx.browser.window.localStorage.setItem("mkt_destination", selectedDest)
         } catch (_: Throwable) {}
     }
-    val sourceTabs = listOf("Bluesky", "TMDB Lists", "Recommendations", "Lemmy", "Reddit", "All Lists")
 
     var demoRun by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -184,111 +193,110 @@ private fun AppState() {
         if (publishName.isBlank()) detail?.let { publishName = it.watchlist.name }
     }
 
-    TabRow(
-        selectedTabIndex = selectedSourceTab,
-        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        indicator = { tabPositions ->
-            if (selectedSourceTab < tabPositions.size) {
-                TabRowDefaults.SecondaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(tabPositions[selectedSourceTab]),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-    ) {
-        sourceTabs.forEachIndexed { index, title ->
-            Tab(
-                selected = selectedSourceTab == index,
-                onClick = { selectedSourceTab = index },
-                text = { Text(title) }
+    Row(Modifier.fillMaxSize()) {
+        StudioSidebar(destinations, selectedDest) { selectedDest = it }
+
+        Column(
+            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            val dest = destinations.firstOrNull { it.id == selectedDest } ?: destinations.first()
+            Text(dest.label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                dest.subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
 
-    when (selectedSourceTab) {
-        0 -> PipelineSection(studioDb) { d ->
-            detail = d
-            generated = emptyMap()
-            caption = caption.ifBlank {
-                "My ${d.watchlist.name} watchlist \u2014 what are you adding tonight? \u23EB  #bingewise #watchnight"
-            }
-        }
-        1 -> TmdbListsSection(studioDb) { watchlistId ->
-            scope.launch {
-                runCatching { WatchlistApi(client).detail(watchlistId) }
-                    .onSuccess { d ->
-                        detail = d
-                        generated = emptyMap()
+            when (selectedDest) {
+                "bluesky" -> PipelineSection(studioDb) { d ->
+                    detail = d
+                    generated = emptyMap()
+                    caption = caption.ifBlank {
+                        "My ${d.watchlist.name} watchlist — what are you adding tonight? ⏫  #bingewise #watchnight"
                     }
-            }
-        }
-        2 -> TmdbRecommendationsSection(studioDb) { watchlistId ->
-            scope.launch {
-                runCatching { WatchlistApi(client).detail(watchlistId) }
-                    .onSuccess { d ->
-                        detail = d
-                        generated = emptyMap()
-                    }
-            }
-        }
-        3 -> LemmySection(studioDb) { d ->
-            detail = d
-            generated = emptyMap()
-            caption = caption.ifBlank {
-                "My ${d.watchlist.name} watchlist \u2014 what are you adding tonight? \u23EB  #bingewise #watchnight"
-            }
-        }
-        4 -> RedditSection()
-        5 -> ListManagementSection(studioDb, client)
-    }
-
-    WatchlistSearchSection(query, { query = it }, searching) { q ->
-        searching = true
-        error = null
-        scope.launch {
-            runCatching { api.searchPublic(q) }
-                .onSuccess { results = it }
-                .onFailure { error = it.message ?: "search failed" }
-            searching = false
-        }
-    }
-
-    results?.let { list ->
-        LazyColumn(Modifier.fillMaxWidth().height(if (list.size > 5) 260.dp else (56 * list.size + 8).dp)) {
-            items(list) { wl ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.width(18.dp).height(18.dp).clip(RoundedCornerShape(4.dp))
-                            .background(Color(parseCoverColor(wl.coverColor)))
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(wl.name, fontWeight = FontWeight.SemiBold)
-                        Text("${wl.itemCount} items · id ${wl.id}", style = MaterialTheme.typography.bodySmall)
-                    }
-                    Button(onClick = {
-                        loadingDetail = true
-                        scope.launch {
-                            runCatching { api.detail(wl.id) }
-                                .onSuccess { d ->
-                                    detail = d
-                                    generated = emptyMap()
-                                    caption = caption.ifBlank {
-                                        "My ${d.watchlist.name} watchlist \u2014 what are you adding tonight? \u23EB  #bingewise #watchnight"
-                                    }
-                                }
-                                .onFailure { error = it.message ?: "load failed" }
-                            loadingDetail = false
-                        }
-                    }) { Text("Load") }
                 }
+                "lemmy" -> LemmySection(studioDb) { d ->
+                    detail = d
+                    generated = emptyMap()
+                    caption = caption.ifBlank {
+                        "My ${d.watchlist.name} watchlist — what are you adding tonight? ⏫  #bingewise #watchnight"
+                    }
+                }
+                "tmdb-lists" -> TmdbListsSection(studioDb) { watchlistId ->
+                    scope.launch {
+                        runCatching { WatchlistApi(client).detail(watchlistId) }
+                            .onSuccess { d ->
+                                detail = d
+                                generated = emptyMap()
+                            }
+                    }
+                }
+                "recommendations" -> TmdbRecommendationsSection(studioDb) { watchlistId ->
+                    scope.launch {
+                        runCatching { WatchlistApi(client).detail(watchlistId) }
+                            .onSuccess { d ->
+                                detail = d
+                                generated = emptyMap()
+                            }
+                    }
+                }
+                "reddit" -> RedditSection()
+                "queue" -> QueueSection()
+                "library" -> {
+                    WatchlistSearchSection(query, { query = it }, searching) { q ->
+                        searching = true
+                        error = null
+                        scope.launch {
+                            runCatching { api.searchPublic(q) }
+                                .onSuccess { results = it }
+                                .onFailure { error = it.message ?: "search failed" }
+                            searching = false
+                        }
+                    }
+
+                    results?.let { list ->
+                        LazyColumn(Modifier.fillMaxWidth().height(if (list.size > 5) 260.dp else (56 * list.size + 8).dp)) {
+                            items(list) { wl ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        Modifier.width(18.dp).height(18.dp).clip(RoundedCornerShape(4.dp))
+                                            .background(Color(parseCoverColor(wl.coverColor)))
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(wl.name, fontWeight = FontWeight.SemiBold)
+                                        Text("${wl.itemCount} items · id ${wl.id}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            loadingDetail = true
+                                            scope.launch {
+                                                runCatching { api.detail(wl.id) }
+                                                    .onSuccess { d ->
+                                                        detail = d
+                                                        generated = emptyMap()
+                                                        caption = caption.ifBlank {
+                                                            "My ${d.watchlist.name} watchlist — what are you adding tonight? ⏫  #bingewise #watchnight"
+                                                        }
+                                                    }
+                                                    .onFailure { error = it.message ?: "load failed" }
+                                                loadingDetail = false
+                                            }
+                                        }
+                                    ) { Text("Load") }
+                                }
+                            }
+                        }
+                    }
+
+                    ListManagementSection(studioDb, client)
+                }
+                "logs" -> LogsSection()
             }
-        }
-    }
 
     if (loadingDetail) Row(verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.width(22.dp).height(22.dp))
@@ -297,7 +305,23 @@ private fun AppState() {
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
+        } // close content column
+
     detail?.let { d ->
+        Column(
+            Modifier.width(404.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Watchlist detail",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(onClick = { detail = null }) { Text("Close") }
+            }
+
         Card(Modifier.fillMaxWidth().padding(12.dp)) {
             Text(d.watchlist.name, style = MaterialTheme.typography.titleLarge)
             Text("${d.items.size} items · cover ${d.watchlist.coverColor}", style = MaterialTheme.typography.bodyMedium)
@@ -366,7 +390,7 @@ private fun AppState() {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 WatchlistImagePreview(
                     bytes = rendered,
-                    modifier = Modifier.width(420.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -476,7 +500,6 @@ Button(
             enabled = appToken != null && publishName.isNotBlank() && d.items.isNotEmpty() && !publishing
         ) { Text(if (publishing) "Publishing…" else "Publish to app") }
         publishStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-    }
 
     HorizontalDivider()
 
@@ -565,6 +588,9 @@ Button(
     }
     if (scheduling) CircularProgressIndicator(Modifier.width(22.dp).height(22.dp))
     status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        } // detail panel column
+    } // detail?.let
+    } // Row shell
 }
 
 private fun presetForService(service: String): PlatformPreset =

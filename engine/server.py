@@ -15,6 +15,8 @@ server-side on the autopublish host:
   POST   /queue/<run_id>/publish  ?provider=direct|buffer -> result
   POST   /source/reddit           {mode: community|anchored, subreddit?, query?, limit?, format?}
                                   -> {report..., queued_runs: [draft runs enqueued]}
+  POST   /source/campaign         {slug, week_start?} -> {count, queued_runs: [week drafts enqueued]}
+  GET/POST /lemmy/* /tmdb/* /bluesky/* /tastedive/* /buffer /api/* -> CORS proxy upstream
 
 Auth: if ENGINE_API_TOKEN is set, requests need header
 `X-Engine-Token: <token>` (or `Authorization: Bearer <token>`). Without a
@@ -32,7 +34,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import urllib.error
 import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .bridge import RunQueue, normalize_plan, queue_stats
@@ -41,6 +45,51 @@ log = logging.getLogger(__name__)
 
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 _PATCHABLE = ("scheduled_at", "caption", "platform", "deep_link")
+
+
+# CORS proxy routes, mirroring the Tauri bridge (TauriBridge.wasmJs ROUTES) and
+# the webpack dev-server proxies: (prefix, upstream base, strip_prefix). These
+# let the studio run in a plain Chrome browser (served by this server) with the
+# same API reach it has in the Rust shell, whose proxy_http does this job there.
+_PROXY_ROUTES = [
+    ("/api/", "https://api-bingewise.com", False),
+    ("/lemmy/", "https://lemmy.world", True),
+    ("/bluesky/", "https://bsky.social", True),
+    ("/tmdb/", "https://api.themoviedb.org/3", True),
+    ("/tastedive/", "https://tastedive.com", True),
+    ("/buffer", "https://api.buffer.com", True),
+]
+_PROXY_SKIP_REQUEST_HEADERS = {"host", "content-length", "connection", "accept-encoding", "origin", "referer", "user-agent"}
+_PROXY_SKIP_RESPONSE_HEADERS = {"connection", "transfer-encoding", "content-length", "content-encoding"}
+
+
+def _proxy_target(path_with_query: str) -> tuple[str, str] | None:
+    parsed = urllib.parse.urlparse(path_with_query)
+    path = parsed.path
+    for prefix, base, strip in _PROXY_ROUTES:
+        if prefix.endswith("/"):
+            if not path.startswith(prefix):
+                continue
+            suffix = path[len(prefix) - 1:] if strip else path
+        else:
+            if path != prefix and not path.startswith(prefix + "/"):
+                continue
+            suffix = path[len(prefix):] if strip else path
+        target = base + suffix
+        if parsed.query:
+            target += "?" + parsed.query
+        return target, prefix
+    return None
+
+
+def _proxy_fetch(url: str, method: str, data: bytes | None, headers: dict) -> tuple[int, dict, bytes]:
+    """One upstream fetch; injectable in tests by patching this function."""
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return resp.status, dict(resp.headers.items()), resp.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, dict(exc.headers.items()) if exc.headers else {}, exc.read()
 
 
 def make_server(queue_dir: str, host: str = "127.0.0.1", port: int = 8790,
@@ -96,11 +145,46 @@ def make_server(queue_dir: str, host: str = "127.0.0.1", port: int = 8790,
             log.debug("%s - %s", self.address_string(), fmt % args)
 
         # -- routes -------------------------------------------------------
+        def _proxy(self, method: str) -> bool:
+            """Reverse-proxy one matching request upstream. True if handled."""
+            target = _proxy_target(self.path)
+            if target is None:
+                return False
+            url, prefix = target
+            length = int(self.headers.get("Content-Length") or 0)
+            data = self.rfile.read(length) if (length and method == "POST") else None
+            headers = {k: v for k, v in self.headers.items()
+                       if k.lower() not in _PROXY_SKIP_REQUEST_HEADERS}
+            if prefix == "/tastedive/":
+                # tastedive.com rejects non-browser-looking API calls (same
+                # headers the Rust proxy_http sets).
+                headers.update({
+                    "Referer": "https://tastedive.com/read/api",
+                    "Origin": "https://tastedive.com",
+                    "Accept": "application/json, text/plain, */*",
+                    "Cache-Control": "no-cache",
+                })
+            try:
+                status, resp_headers, body = _proxy_fetch(url, method, data, headers)
+            except Exception as exc:
+                self._send_json({"error": f"proxy failed: {exc}"}, 502)
+                return True
+            self.send_response(status)
+            for k, v in resp_headers.items():
+                if k.lower() not in _PROXY_SKIP_RESPONSE_HEADERS:
+                    self.send_header(k, v)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return True
+
         def do_GET(self):
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             if not self._authorized():
                 return self._send_json({"error": "unauthorized"}, 401)
+            if self._proxy("GET"):
+                return
             if path == "/health":
                 return self._send_json({"ok": True, "queue_dir": queue_dir, "stats": queue_stats(queue)})
             if path == "/queue":
@@ -185,11 +269,47 @@ def make_server(queue_dir: str, host: str = "127.0.0.1", port: int = 8790,
             payload["queued_runs"] = queued
             return self._send_json(payload, 201 if queued else 200)
 
+        def _campaign_source(self, body: dict):
+            """POST /source/campaign — enqueue one niche campaign week (dated
+            slideshow + video draft runs) into the shared queue.
+
+            Body: {slug: str (niche slug, required), week_start?: "YYYY-MM-DD"}
+            """
+            slug = str(body.get("slug") or "").strip()
+            if not slug:
+                return self._send_json({"error": "slug required"}, 400)
+            start = None
+            raw_start = str(body.get("week_start") or "").strip()
+            if raw_start:
+                from datetime import date
+
+                try:
+                    start = date.fromisoformat(raw_start)
+                except ValueError:
+                    return self._send_json(
+                        {"error": f"week_start must be YYYY-MM-DD, got {raw_start!r}"}, 400)
+            from .campaigns import enqueue_week
+
+            try:
+                runs = enqueue_week(queue, slug, start)
+            except Exception as exc:
+                return self._send_json({"error": str(exc)}, 502)
+            queued = []
+            for run in runs:
+                saved = dict(run)
+                saved.pop("_queue_path", None)
+                queued.append(saved)
+            return self._send_json(
+                {"slug": slug, "count": len(queued), "queued_runs": queued},
+                201 if queued else 200)
+
         def do_POST(self):
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             if not self._authorized():
                 return self._send_json({"error": "unauthorized"}, 401)
+            if self._proxy("POST"):
+                return
             try:
                 body = self._read_json()
             except (ValueError, UnicodeDecodeError):
@@ -205,6 +325,8 @@ def make_server(queue_dir: str, host: str = "127.0.0.1", port: int = 8790,
 
             if path == "/source/reddit":
                 return self._reddit_source(body)
+            if path == "/source/campaign":
+                return self._campaign_source(body)
 
             if not path.startswith("/queue/"):
                 return self._send_json({"error": f"not found: {path}"}, 404)

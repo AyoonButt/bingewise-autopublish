@@ -15,6 +15,8 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.json.Json
 import kotlinx.browser.document
 import org.w3c.dom.HTMLAnchorElement
+import com.bingewise.mkt.ui.log.StudioLog
+import kotlinx.coroutines.delay
 
 actual fun platformHttpClient(timeoutMillis: Long): HttpClient = HttpClient(Js) {
     install(HttpTimeout) {
@@ -34,11 +36,41 @@ actual fun platformHttpClient(timeoutMillis: Long): HttpClient = HttpClient(Js) 
     install(Logging) {
         logger = object : Logger {
             override fun log(message: String) {
-                println("Ktor: ${redactHttpLog(message)}")
+                val line = redactHttpLog(message)
+                println("Ktor: $line")
+                StudioLog.info("http", line)
             }
         }
         level = LogLevel.BODY
     }
+}
+
+actual suspend fun fetchRustLogs(limit: Int): String? {
+    if (!startFetchRustLogs(limit)) return null // not in the Tauri shell
+    repeat(75) { // ~15s polling budget for the invoke() promise
+        delay(200)
+        rustLogsError().asJsStringOrNull()?.let { err ->
+            StudioLog.error("rust-bridge", "get_logs failed: $err")
+            return ""
+        }
+        rustLogsResult().asJsStringOrNull()?.let { return it }
+    }
+    StudioLog.error("rust-bridge", "get_logs timed out after 15s")
+    return ""
+}
+
+actual suspend fun clearRustLogs(): Boolean {
+    if (!startClearRustLogs()) return false // not in the Tauri shell
+    repeat(75) {
+        delay(200)
+        rustLogsError().asJsStringOrNull()?.let { err ->
+            StudioLog.error("rust-bridge", "clear_logs failed: $err")
+            return false
+        }
+        if (rustLogsResult() != null) return true
+    }
+    StudioLog.error("rust-bridge", "clear_logs timed out after 15s")
+    return false
 }
 
 private fun redactHttpLog(message: String): String = message

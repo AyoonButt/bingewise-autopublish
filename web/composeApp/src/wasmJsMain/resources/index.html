@@ -7,12 +7,74 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;700;900&family=Lora:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-    <script type="application/javascript" src="marketing-studio.js"></script>
+    <script>
+        // WebKit/WKWebView compatibility patches (must run before marketing-studio.js):
+        // 1) WEBGL_debug_renderer_info is restricted in Safari/WKWebView: answer the
+        //    masked vendor/renderer queries Skiko makes instead of returning null.
+        // 2) If a WebGL context request is rejected, retry without
+        //    failIfMajorPerformanceCaveat (software-GL fallback in WKWebView).
+        // 3) Forward uncaught JS errors to the Rust log file in the Tauri shell
+        //    (js_log command); no-op in a plain browser.
+        // NOTE: WKWebView never composites the WebGL canvas Compose mounts in its
+        // shadow root (blank window in Safari/Tauri; Chromium renders fine) — for
+        // desktop use prefer Chrome via the engine server (`--serve --static-dir`).
+        (function () {
+            var UNMASKED_VENDOR = 0x9245, UNMASKED_RENDERER = 0x9246;
+            function patch(proto) {
+                if (!proto || proto.__msWebglPatch) return;
+                var orig = proto.getParameter;
+                proto.getParameter = function (pname) {
+                    if (pname === UNMASKED_VENDOR) return "WebKit";
+                    if (pname === UNMASKED_RENDERER) return "WebKit WebGL";
+                    return orig.call(this, pname);
+                };
+                var origExt = proto.getExtension;
+                proto.getExtension = function (name) {
+                    var ext = origExt.call(this, name);
+                    if (name === 'WEBGL_debug_renderer_info' && ext === null) {
+                        return { UNMASKED_VENDOR_WEBGL: UNMASKED_VENDOR, UNMASKED_RENDERER_WEBGL: UNMASKED_RENDERER };
+                    }
+                    return ext;
+                };
+                proto.__msWebglPatch = true;
+            }
+            if (typeof WebGLRenderingContext !== 'undefined') patch(WebGLRenderingContext.prototype);
+            if (typeof WebGL2RenderingContext !== 'undefined') patch(WebGL2RenderingContext.prototype);
+
+            if (typeof HTMLCanvasElement !== 'undefined') {
+                var origGetContext = HTMLCanvasElement.prototype.getContext;
+                HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+                    var ctx = origGetContext.call(this, type, attrs);
+                    if (ctx === null && attrs && attrs.failIfMajorPerformanceCaveat) {
+                        var retry = Object.assign({}, attrs, { failIfMajorPerformanceCaveat: false });
+                        ctx = origGetContext.call(this, type, retry);
+                    }
+                    return ctx;
+                };
+            }
+
+            function forward(message) {
+                try {
+                    if (window.__TAURI_INTERNALS__) {
+                        window.__TAURI_INTERNALS__.invoke('js_log', { level: 'ERROR', target: 'web', message: message });
+                    }
+                } catch (e) {}
+            }
+            window.addEventListener('error', function (ev) {
+                forward('uncaught: ' + ev.message + ' @ ' + (ev.filename || '') + ':' + (ev.lineno || ''));
+            });
+            window.addEventListener('unhandledrejection', function (ev) {
+                forward('unhandledrejection: ' + ((ev.reason && ev.reason.message) || ev.reason));
+            });
+        })();
+    </script>
     <style>
         html, body { width: 100%; height: 100%; margin: 0; padding: 0; overflow: auto; background: #0c0c0f; }
     </style>
 </head>
 <body>
     <div id="webApp" style="width: 100%; height: 100%;"></div>
+    <!-- App script after #webApp so the container exists when ComposeViewport mounts. -->
+    <script type="application/javascript" src="marketing-studio.js"></script>
 </body>
 </html>
