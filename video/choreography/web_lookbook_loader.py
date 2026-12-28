@@ -17,6 +17,8 @@ Web schema per niche (recommended):
     vibe_like_keywords: ["Demon Slayer", "Attack on Titan"]
     vibe_avoid_keywords: ["Peppa"]
     preferred_genre_ids: [16,28,12]
+    anchor_tmdb_keys: ["tmdbId:movie|tv", ...]   # optional anchor-title similarity seeds
+    moods: ["asia"]                              # welcome-screen mood tiles (max 3)
     search_terms: [{"query": "Demon Slayer", "action":"like"}]
     include_onboarding_payoff: true
     feed_scrolls: 8
@@ -28,6 +30,10 @@ from __future__ import annotations
 import os
 import yaml
 
+from functools import lru_cache
+
+from shared.capture_types import normalize_capture_type
+from shared.moods import derive_moods_for_genres, normalize_mood_ids
 from video.choreography.web_base import WebChoreography
 
 _REPO = os.path.dirname(os.path.dirname(__file__))
@@ -50,6 +56,13 @@ def _coerce_list(v):
 def _make_class(niche: dict) -> type:
     slug = niche["slug"]
     prefs = niche.get("prefs", {}) or {}
+    preferred_genre_ids = _coerce_list(
+        niche.get("preferred_genre_ids") or niche.get("target_genre_ids"))
+    # Welcome mood picks: explicit `moods` wins; otherwise derive from the
+    # niche's preferred genres so older web lookbooks still pick relevant tiles.
+    moods = normalize_mood_ids(niche.get("moods"))
+    if not moods and niche.get("moods") is None:
+        moods = derive_moods_for_genres(preferred_genre_ids)
     attrs = {
         "name": slug,
         "genre_prompt": niche.get("genre_prompt", slug.replace("_", " ").title()),
@@ -64,8 +77,17 @@ def _make_class(niche: dict) -> type:
         "STAY_CONNECTED": bool(niche.get("stay_connected", False)),
         "VIBE_LIKE_KEYWORDS": _coerce_list(niche.get("vibe_like_keywords")),
         "VIBE_AVOID_KEYWORDS": _coerce_list(niche.get("vibe_avoid_keywords")),
-        "PREFERRED_GENRE_IDS": _coerce_list(niche.get("preferred_genre_ids") or niche.get("target_genre_ids")),
+        "PREFERRED_GENRE_IDS": preferred_genre_ids,
+        "AVOID_GENRE_IDS": _coerce_list(niche.get("avoid_genre_ids")),
+        "ANCHOR_TMDB_KEYS": [str(k) for k in _coerce_list(niche.get("anchor_tmdb_keys"))],
+        "MOODS": moods,
         "SEARCH_TERMS": _coerce_list(niche.get("search_terms")),
+        "CAPTURE_TYPE": normalize_capture_type(
+            niche.get("capture_type", "reaction_reveal"), "reaction_reveal"),
+        "VIBE_STRICT_MIXED": bool(niche.get("vibe_strict_mixed", False)),
+        "VIBE_REJECT_TO_EXPAND": bool(niche.get("vibe_reject_to_expand", False)),
+        "VIBE_REJECT_OFFNICHE": bool(niche.get("vibe_reject_offniche", False)),
+        "SEED_SEARCH_LIKES": bool(niche.get("seed_search_likes", False)),
         "INCLUDE_ONBOARDING_PAYOFF": bool(niche.get("include_onboarding_payoff", True)),
         "FEED_SCROLLS": int(niche.get("feed_scrolls", 8)),
         "EXPLORE_SCROLLS": int(niche.get("explore_scrolls", 8)),
@@ -76,6 +98,7 @@ def _make_class(niche: dict) -> type:
     return type(_class_name(slug), (WebChoreography,), attrs)
 
 
+@lru_cache(maxsize=1)
 def _load() -> tuple[dict[str, type], dict[int, type]]:
     path = _DEFAULT_WEB if os.path.exists(_DEFAULT_WEB) else _DEFAULT_OLD
     with open(path, "r") as f:
@@ -92,17 +115,28 @@ def _load() -> tuple[dict[str, type], dict[int, type]]:
     return by_slug, by_id
 
 
-def get_web_choreography(slug_or_id) -> WebChoreography:
+def get_web_choreography_class(slug_or_id) -> type:
+    """Class (not instance) for a lookbook niche.
+
+    Used by thin legacy aliases (e.g. web_anime_feed) so they inherit the
+    lookbook config instead of duplicating it and drifting.
+    """
     by_slug, by_id = _load()
     if isinstance(slug_or_id, int):
         cls = by_id.get(slug_or_id)
         if not cls:
             raise KeyError(f"No web lookbook niche with id={slug_or_id}")
     else:
-        cls = by_slug.get(slug_or_id)
+        # CLI names carry a _web suffix (anime_feed_web) that lookbook slugs don't.
+        key = slug_or_id[:-4] if isinstance(slug_or_id, str) and slug_or_id.endswith("_web") else slug_or_id
+        cls = by_slug.get(key) or by_slug.get(slug_or_id)
         if not cls:
             raise KeyError(f"No web lookbook niche with slug='{slug_or_id}'")
-    return cls()
+    return cls
+
+
+def get_web_choreography(slug_or_id) -> WebChoreography:
+    return get_web_choreography_class(slug_or_id)()
 
 
 def all_web_choreographies() -> list[WebChoreography]:

@@ -23,6 +23,24 @@ import tempfile
 log = logging.getLogger(__name__)
 
 
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_DEFAULT_FONT_CANDIDATES = (
+    os.path.join(_REPO_ROOT, "web", "composeApp", "src", "commonMain",
+                 "composeResources", "font", "montserrat_extrabold.ttf"),
+    os.path.join(_REPO_ROOT, "web", "composeApp", "src", "commonMain",
+                 "composeResources", "font", "montserrat_regular.ttf"),
+)
+
+
+def default_font_file() -> str | None:
+    """Bundled font for ffmpeg drawtext so titles don't depend on the host's
+    system default (the Marketing Studio imports/renders Montserrat)."""
+    for path in _DEFAULT_FONT_CANDIDATES:
+        if os.path.exists(path):
+            return path
+    return None
+
+
 def escape_drawtext(text: str) -> str:
     """Escape text for ffmpeg's drawtext filter (single-pass filter arg)."""
     t = " ".join(str(text).split())
@@ -35,20 +53,23 @@ def escape_drawtext(text: str) -> str:
     return "".join(out)
 
 
-def frame_filter(width: int, height: int, top_text: str, bottom_text: str, role: str) -> str:
+def frame_filter(width: int, height: int, top_text: str, bottom_text: str, role: str,
+                 fontfile: str | None = None) -> str:
     """scale/crop to platform size, dim slightly, burn title lines."""
     chain = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
     if role == "body":
         chain += ",eq=brightness=-0.18:saturation=1.1"
     filters = [chain, "format=yuv420p"]
+    font = fontfile if fontfile is not None else default_font_file()
+    font_arg = f"fontfile={escape_drawtext(font)}:" if font else ""
     if top_text:
         filters.append(
-            f"drawtext=text='{escape_drawtext(top_text)}':fontsize=72:fontcolor=white:"
+            f"drawtext={font_arg}text='{escape_drawtext(top_text)}':fontsize=72:fontcolor=white:"
             f"borderw=3:bordercolor=black:x=(w-text_w)/2:y={max(40, height // 12)}"
         )
     if bottom_text:
         filters.append(
-            f"drawtext=text='{escape_drawtext(bottom_text)}':fontsize=54:fontcolor=white:"
+            f"drawtext={font_arg}text='{escape_drawtext(bottom_text)}':fontsize=54:fontcolor=white:"
             f"borderw=2:bordercolor=black:x=(w-text_w)/2:y=h-{max(120, height // 10)}"
         )
     return ",".join(filters)
@@ -128,9 +149,17 @@ def build_slideshow(
                     label = f"#{rank} {label}"
                 top, bottom = label, frame.get("hook", "")
             clip = os.path.join(tmpdir, f"clip_{i:02d}.mp4")
+            if frame.get("pre_rendered"):
+                # Story-card Reels frames are already composed 1080x1920 cards
+                # (text/scrims baked in) — only normalize size/codec here.
+                vf = frame_filter(width, height, "", "", "cover")
+            else:
+                vf = frame_filter(width, height, top, bottom, role)
+            # A still image is one frame unless looped; -t alone would truncate
+            # a 1-frame input to ~1/30s per card.
             _run([
-                ffmpeg_bin, "-y", "-i", src,
-                "-vf", frame_filter(width, height, top, bottom, role),
+                ffmpeg_bin, "-y", "-loop", "1", "-i", src,
+                "-vf", vf,
                 "-t", str(seconds_per_frame), "-r", "30",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", clip,
             ], runner)

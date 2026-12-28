@@ -7,10 +7,16 @@ centre-of-screen defaults that work on any portrait device.
 
 Shot sequence
 ─────────────
-1  Account creation       — signup form → register
-2  Onboarding wizard      — BasicPreferences, StreamingServices, GenrePreferences,
-                            ContentRating, NotificationsSetup, AccountPrivacy,
-                            Finish — configures the account only, NEVER recorded
+1  Account creation       — old app: signup form → register; new app: cold start
+                            opens the Welcome wizard (mood tiles) and account is
+                            created from the "Save these picks" overlay at the end
+2  Onboarding wizard      — v2: Welcome (mood tiles) → Region/Language → Content
+                            Rating → Streaming Providers → Stay Connected → Vibe
+                            Check → Taste Calibration → Recommended For You
+                            (legacy fallback: BasicPreferences → StreamingServices →
+                            GenrePreferences → ContentRating → NotificationsSetup →
+                            AccountPrivacy → ReviewFinish); configures the account
+                            only, NEVER recorded
 3  Search & like          — one or two SEARCH_TERMS items: search → detail → like
 4  Training pathway       — off-camera only, see _run_training(): like+save on-niche
                             posts, Not Interested on others, seed trailer signal
@@ -32,19 +38,30 @@ import time
 from abc import ABC
 
 from config import ACCOUNT_EMAIL_DOMAIN, ACCOUNT_PASSWORD
+from shared.moods import (
+    MAX_MOODS,
+    MOOD_CATALOG,
+    MOOD_LABELS,
+    mood_genre_ids,
+    normalize_mood_ids,
+)
 
 log = logging.getLogger(__name__)
 
 
 class Choreography(ABC):
 
-    # ── Class-level attributes set by lookbook_loader ──────────────────
+    # ── Canonical capture type (legacy type1..type5 accepted) ─────────
+    CAPTURE_TYPE: str = "reaction_reveal"
     name:             str
     genre_prompt:     str
     TARGET_GENRE_IDS: set
 
     GENRES_TO_ENABLE:  list   # e.g. ["Science Fiction", "Thriller", "Action"]
     GENRES_TO_DISABLE: list   # e.g. ["Family", "Romance"]
+    MOODS:             list = []   # welcome mood tile ids (shared.moods, max 3)
+    VIBE_LIKE_KEYWORDS:  list = []
+    VIBE_AVOID_KEYWORDS: list = []
     SEARCH_TERMS:      list   # [{"query": str, "view": "post"|"trailer"}, ...]
 
     # BasicPreferences duration/date dropdowns — exact label strings from the app
@@ -81,6 +98,13 @@ class Choreography(ABC):
         # timing for niches with a full edit script.
         self.capture_markers: dict = {}
         self._feed_recording_start = None
+        self.MOODS = normalize_mood_ids(getattr(self, "MOODS", None))
+        self.MOOD_GENRE_IDS = mood_genre_ids(self.MOODS)
+        # Welcome moods join preferred genres in the app; include them in the
+        # on-device training target set too.
+        target = set(getattr(self, "TARGET_GENRE_IDS", set()) or set())
+        self.TARGET_GENRE_IDS = target | set(self.MOOD_GENRE_IDS)
+        self._deferred_account = False
 
     def _mark_feed(self, key: str):
         if self._feed_recording_start is not None:
@@ -148,6 +172,19 @@ class Choreography(ABC):
         ts    = int(time.time())
         email = f"bw{ts}@{ACCOUNT_EMAIL_DOMAIN}"
         uname = f"bwdemo{ts}"
+        # Kept for later API steps (watchlist seeding, API delete) that need to
+        # act as the same account the UI just created.
+        self._capture_credentials = (uname, ACCOUNT_PASSWORD)
+        self._capture_email = email
+
+        # New mobile app cold-start opens directly on the Welcome screen (mood
+        # picker) as a guest; the account is created from the "Save these picks"
+        # overlay on Recommended For You at the end of the wizard.
+        if (adb.wait_for_text("What sounds good tonight?", timeout=1.5)
+                or adb.wait_for_text(MOOD_LABELS["laugh"], timeout=0.8)):
+            log.info("New onboarding welcome detected — account creation deferred to Recommended For You")
+            self._deferred_account = True
+            return
 
         # Tap Sign Up and verify Register screen loaded.
         # find_and_tap shares a single dump_ui() root across both the find and the tap,
@@ -208,7 +245,14 @@ class Choreography(ABC):
     # ContentRating → NotificationsSetup → AccountPrivacy → ReviewFinish
 
     def _setup_onboarding(self, adb):
-        # ── Welcome ──
+        # Current mobile app: Welcome is the mood picker ("What sounds good
+        # tonight?"). Older builds showed a "Start Personalization" welcome.
+        if (adb.wait_for_text("What sounds good tonight?", timeout=2.0)
+                or adb.wait_for_text(MOOD_LABELS["laugh"], timeout=1.0)):
+            self._setup_onboarding_v2(adb)
+            return
+
+        # ── Legacy Welcome ──
         adb.wait_for_text("Start Personalization")
         adb.tap_text("Start Personalization");  time.sleep(1.0)
 
@@ -360,6 +404,184 @@ class Choreography(ABC):
 
         # ── ReviewFinish ──
         adb.tap_text("Finish Setup");  time.sleep(2.5)
+
+    # ── Step 2b: Current mobile onboarding v2 (with welcome moods) ─────
+    def _setup_onboarding_v2(self, adb):
+        """Welcome (mood tiles) → Region/Language → Content Rating →
+        Streaming Providers → Stay Connected → Vibe Check → Taste Calibration
+        → Recommended For You (account creation overlay)."""
+        self._step_welcome_moods(adb)
+
+        if adb.wait_for_text("Where are you watching from?", timeout=10.0):
+            adb.tap_text("Next", timeout=5.0);  time.sleep(1.2)
+        else:
+            log.warning("Region/Language screen not confirmed after welcome")
+
+        if adb.wait_for_text("Content Rating", timeout=10.0):
+            if not adb.tap_text(self.CONTENT_RATING, n=0, timeout=4.0):
+                log.warning("Content rating option not found: %s", self.CONTENT_RATING)
+            time.sleep(0.4)
+            adb.tap_text("Next", timeout=5.0);  time.sleep(1.2)
+        else:
+            log.warning("Content Rating screen not confirmed")
+
+        if adb.wait_for_text("What do you watch on?", timeout=10.0):
+            for service in self.STREAMING_SERVICES:
+                if not adb.tap_text(service, timeout=5.0, delay=0.4):
+                    log.warning("Streaming provider tile not found: %s", service)
+                time.sleep(0.3)
+            for name in self.ADDITIONAL_SUBSCRIPTIONS:
+                if (adb.tap_text("Add another service", timeout=3.0)
+                        or adb.tap_content_desc("Add another service", timeout=2.0)
+                        or adb.tap_first_edittext(timeout=2.0)):
+                    adb.type_text(name)
+                    time.sleep(1.8)
+                    if not adb.tap_text(name, contains=True, timeout=5.0):
+                        log.warning("Additional provider not found in search: %s", name)
+                    adb.close_keyboard_if_visible()
+                    time.sleep(0.4)
+            adb.tap_text("Next", timeout=5.0);  time.sleep(1.2)
+        else:
+            log.warning("Streaming Providers screen not confirmed")
+
+        if adb.wait_for_text("Stay Connected", timeout=10.0):
+            self._dismiss_notification_permission(adb)
+            if not adb.tap_text("Start Watching", timeout=4.0):
+                adb.tap_text("Next", timeout=4.0)
+            time.sleep(1.0)
+            self._dismiss_notification_permission(adb)
+        else:
+            log.warning("Stay Connected screen not confirmed")
+
+        if adb.wait_for_text("Love it", timeout=12.0) or adb.wait_for_text("Vibe Check", timeout=2.0):
+            self._step_vibe_check_v2(adb)
+        else:
+            log.warning("Vibe Check screen not confirmed")
+
+        adb.wait_for_text("Calibrating your taste", timeout=10.0)
+        if not adb.wait_for_text("Recommended for you", timeout=25.0):
+            adb.wait_for_text("Save these picks", timeout=10.0)
+        time.sleep(1.5)
+
+        if self._deferred_account:
+            self._complete_account_v2(adb)
+
+    def _step_welcome_moods(self, adb):
+        """Select configured welcome mood tiles and tap Continue."""
+        if adb.wait_for_text("Resume setup", timeout=0.8):
+            log.info("Welcome: resume setup available — resuming saved wizard")
+            adb.tap_text("Resume setup", timeout=4.0)
+            time.sleep(1.2)
+            self.capture_markers["welcome_resumed"] = True
+            return
+
+        selected: list = []
+        for mood_id in self.MOODS[:MAX_MOODS]:
+            label = MOOD_LABELS[mood_id]
+            if (adb.tap_text(label, timeout=3.0, delay=0.4)
+                    or adb.tap_content_desc(label, timeout=1.5, delay=0.4)):
+                selected.append(mood_id)
+                time.sleep(0.3)
+            else:
+                log.warning("Welcome mood tile not found: %s (%s)", label, mood_id)
+        self.capture_markers["welcome_moods"] = ",".join(selected)
+        self.capture_markers["welcome_mood_labels"] = ",".join(
+            MOOD_CATALOG[m]["label"] for m in selected)
+        self.capture_markers["welcome_mood_genres"] = ",".join(
+            str(g) for g in mood_genre_ids(selected))
+        if selected:
+            log.info("Welcome moods selected: %s -> genres %s",
+                     selected, mood_genre_ids(selected))
+
+        if not adb.tap_text("Continue", timeout=4.0):
+            if not adb.tap_text("Continue (", contains=True, timeout=1.5):
+                log.warning("Welcome Continue CTA not found")
+        time.sleep(1.2)
+
+    @staticmethod
+    def _dismiss_notification_permission(adb):
+        for label in ("Don’t allow", "Don't allow", "Allow", "Not now"):
+            if adb.tap_text(label, timeout=0.4, delay=0.3):
+                return True
+        return False
+
+    def _step_vibe_check_v2(self, adb):
+        """Play the onboarding Vibe Check deck (Love it / Skip / Not for me)
+        using the niche keyword policy, without logcat."""
+        deadline = time.time() + 90
+        actions = 0
+        liked = 0
+        avoid = [k.lower() for k in self.VIBE_AVOID_KEYWORDS]
+        like_kw = [k.lower() for k in self.VIBE_LIKE_KEYWORDS]
+        while time.time() < deadline and actions < 20:
+            root = adb.dump_ui()
+            parts = []
+            for node in root.iter("node"):
+                for attr in ("text", "content-desc"):
+                    val = node.get(attr)
+                    if val:
+                        parts.append(val)
+            blob = " ".join(parts)
+            if "Love it" not in blob:
+                break
+            low = blob.lower()
+            if any(k in low for k in avoid):
+                decision = "dislike"
+            elif any(k in low for k in like_kw):
+                decision = "like"
+            elif liked == 0 and actions >= 4:
+                decision = "like"
+            else:
+                decision = "skip"
+            label = {"like": "Love it", "dislike": "Not for me", "skip": "Skip"}[decision]
+            if not adb.tap_text(label, timeout=3.0, delay=0.5):
+                log.warning("Vibe action failed: %s", label)
+                break
+            if decision == "like":
+                liked += 1
+            actions += 1
+            time.sleep(0.7)
+        # Empty deck state exposes a Continue button; otherwise the last
+        # decision auto-advances to calibration.
+        if adb.tap_text("Continue", timeout=1.0, delay=0.4):
+            time.sleep(0.8)
+        self.capture_markers["vibe_liked_count"] = liked
+        log.info("Vibe Check complete: %d action(s), %d like(s)", actions, liked)
+
+    def _complete_account_v2(self, adb):
+        """Create the throwaway account from Recommended For You's overlay."""
+        username, password = self._capture_credentials
+        email = getattr(self, "_capture_email", None) or f"bw{int(time.time())}@{ACCOUNT_EMAIL_DOMAIN}"
+
+        if not adb.wait_for_text("Save these picks", timeout=20.0):
+            log.warning("Recommended For You 'Save these picks' not found")
+        time.sleep(1.5)
+        if not adb.tap_text("Save these picks", timeout=6.0):
+            log.warning("Could not tap 'Save these picks'")
+        adb.wait_for_text("Create account", timeout=8.0)
+        if not adb.tap_text("Create account", timeout=5.0):
+            log.warning("Could not tap 'Create account' on save overlay")
+        adb.wait_for_text("Create Account", timeout=8.0)
+
+        if not adb.tap_content_desc("Full Name", timeout=5.0):
+            if not adb.tap_text("Full Name", timeout=3.0):
+                adb.tap_first_edittext(timeout=4.0)
+        time.sleep(0.5)
+        adb.type_text("Alex Rivera");    adb.press_ime_action()
+        adb.type_text(username);         adb.press_ime_action()
+        adb.type_text(email);            adb.press_ime_action()
+        adb.type_text(password);         adb.press_ime_action()
+        adb.type_text(password)
+        adb.dismiss_keyboard()
+        time.sleep(0.8)
+        adb.scroll_down(distance=700, duration_ms=1200)
+        time.sleep(0.5)
+        adb.tap_checkbox()
+        time.sleep(0.3)
+        adb.tap_text("Create Account", n=1, timeout=10.0)
+        time.sleep(4.0)
+        self._deferred_account = False
+        log.info("Account created from Recommended For You overlay")
 
     # ── Step 3: Search and like ────────────────────────────────────────
     # For each SEARCH_TERMS entry: navigate to Search tab → type query →

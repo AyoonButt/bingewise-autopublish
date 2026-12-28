@@ -13,6 +13,7 @@ import os
 
 import yaml
 
+from shared.moods import derive_moods_for_genres, normalize_mood_ids
 from video.choreography.base import Choreography
 
 _LOOKBOOK_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "lookbook.yaml")
@@ -37,6 +38,14 @@ def _make_class(niche: dict) -> type:
     genres_enable  = [g for g in settings.get("genres_enable", []) if g in _VALID_GENRES]
     genres_disable = [g for g in settings.get("genres_avoid",  []) if g in _VALID_GENRES]
 
+    target_genre_ids = set(niche.get("target_genre_ids", []))
+    # Welcome-screen mood tiles. Explicit `moods` wins; otherwise derive from
+    # the niche's genres so legacy lookbooks still select relevant welcome tiles.
+    moods = normalize_mood_ids(niche.get("moods"))
+    if not moods and niche.get("moods") is None:
+        moods = derive_moods_for_genres(
+            genre_ids=target_genre_ids, genre_names=genres_enable)
+
     search_terms = [
         {"query": st["query"], "view": st["view"]}
         for st in niche.get("search_terms", [])
@@ -45,7 +54,8 @@ def _make_class(niche: dict) -> type:
     attrs = {
         "name":             slug,
         "genre_prompt":     niche["genre_prompt"],
-        "TARGET_GENRE_IDS": set(niche.get("target_genre_ids", [])),
+        "TARGET_GENRE_IDS": target_genre_ids,
+        "MOODS":            moods,
         "GENRES_TO_ENABLE":  genres_enable,
         "GENRES_TO_DISABLE": genres_disable,
         "SEARCH_TERMS":      search_terms,

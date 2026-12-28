@@ -3,13 +3,23 @@
 This document defines the **repeatable process to produce each viral video type** using the BingeWise app surfaces (web mobile UI + mobile app) and this repo’s video generation + shared publish pipeline.
 
 It is grounded in:
-- **This repo (autopublish):** `video/capture/web/web_auto_capture.py` (web/Playwright, new onboarding), `video/capture/mobile/auto_capture.py` (Android/ADB), `video/edit/watcher.py` -> `ffmpeg_processor`/`niche_styler` -> `publish/*`.
+- **This repo (autopublish):** `video/capture/web/web_auto_capture.py` (web/Playwright, new onboarding), `video/capture/mobile/auto_capture.py` (Android/ADB), `video/edit/watcher.py` -> `ffmpeg_processor`/`niche_styler` -> `shared/publish/` (+ engine queue).
 - **Web app:** `/Users/ayoon/Documents/bingewise-web` (new onboarding v2 + feed/explore/search/watchlists). Mobile-UI replica.
 - **Mobile app:** `/Users/ayoon/Documents/AdvancedRecommedationApp` (KMP; has watchlist **Story Card** share UI / Instagram-story export).
 
 ---
 
+> **Mapping to content formats:** `docs/bingewise-video-content-plan.md` Formats A/B/C are the hook strategies built on these types — A ≈ Type 1 (+ Type 3 silent elements), B ≈ Type 4, C ≈ Type 2. Types 3/5 are cross-cutting variants (pacing/audio, opener) usable inside any format. Variant axes + the 15-hook matrix live in the content plan (Step 3).
+
+---
+
 ## 0. Global production rules (apply to every type)
+
+> **Capture-type names:** canonical names are `reaction_reveal` (old type1),
+> `story_card` (old type2), `silent_reveal` (old type3), `shared_watchlist`
+> (old type4), `search_save` (old type5). Legacy `type1`–`type5` values are
+> still accepted everywhere and normalized automatically. See
+> `docs/CAPTURE_TYPES.md`.
 
 - **One use case per clip.** Never combine onboarding + search + watchlist + story card in the same video. Make separate 12–30s clips.
 - **One niche per ad (for conversion).** Show “variety” across many videos, not as a montage inside one ad. Each clip should make a specific viewer feel “this is for me”.
@@ -27,12 +37,26 @@ It is grounded in:
 3. Optional hook: `assets/hooks/<slug>_hook.mp4` is auto-prepended by the capture runners when present.
 
 ### Capture backends (choose per type)
-- **Web (recommended for scale/new onboarding):** `video/capture/web/web_auto_capture.py` (Playwright, mobile-emulated, parallel). Drives `bingewise-web` new onboarding v2 (`/onboarding` -> region/language -> ratings -> streaming -> stay-connected -> vibe-check -> taste-calibration -> recommended-for-you) then feed/explore.
+- **Web (recommended for scale/new onboarding):** `video/capture/web/web_auto_capture.py` (Playwright, mobile-emulated, parallel). Drives `bingewise-web` new onboarding v2 (`/onboarding` mood tiles -> region/language -> ratings -> streaming -> vibe-check -> taste-calibration -> recommended-for-you -> stay-connected) then feed/explore.
 - **Android (for mobile-only features):** `video/capture/mobile/auto_capture.py` + `video/choreography/*` (ADB). Use for the **mobile share-card/story** UI (exists in AdvancedRecommedationApp) until web has a card generator.
 
+### Manual recording — where it's needed and why
+
+Not everything is capturable in-app. Per type:
+
+| Type | Automated today | Manual recording needed | Why |
+|---|---|---|---|
+| 1 — Problem → Instant Output | Web onboarding/feed capture incl. payoff | Hook clip only (optional, 2s per niche; or mockup-generated via `video/mockup/capture_hooks.py`) | The couch-scrolling/frustration moment happens outside the app; capture runners prepend the hook asset |
+| 2 — Output-First Artifact | Slideshow-video assembly from PNGs (ffmpeg/engine) | Card export: tap Story -> Save in mobile app (today), or screen-record the Story flow once the mobile choreography is built | Card generation UI is mobile-only; the ADB choreography for the Story sheet isn't built yet |
+| 3 — Silent Visual Reveal | Full web capture | None | Everything on screen is app UI; the remaining gap is edit-side (silent/no-TTS toggle), not recording |
+| 4 — Word-of-Mouth Friend | Web watchlist *screens* exist | Live-action framing (you film) **and** the screen segment (manual recording today) | Casual over-shoulder/two-phone framing is live-action by definition; the `web_watchlist_flow` choreography (open list -> scroll/add/share) isn't built yet, and manual recording fits the UGC feel |
+| 5 — Live-Action Context | Single-action UI capture (search -> detail/save) | 1–2s live-action opener (you film) | Real-world context (TV/trailer moment, phone in hand) cannot be captured inside the app by definition |
+
 ### Key web capture settings
-- Env: `WEB_BASE_URL`, `WEB_HEADLESS=0|1`, `WEB_MAX_CONCURRENCY`, `WEB_VIEWPORT_*`, `ACCOUNT_EMAIL_DOMAIN`, `ACCOUNT_PASSWORD`.
-- Niche config: `lookbook.web.yaml` (or `video/choreography/web_*.py`). Fields: `language, region, content_language_preference, content_rating, streaming_services, additional_subscriptions, stay_connected, vibe_like_keywords, vibe_avoid_keywords, search_terms, include_onboarding_payoff, feed_scrolls, explore_scrolls`.
+- Env: `WEB_BASE_URL`, `WEB_HEADLESS=0|1`, `WEB_MAX_CONCURRENCY`, `WEB_VIEWPORT_*`, `ACCOUNT_EMAIL_DOMAIN`, `ACCOUNT_PASSWORD`, `TYPE1_EDIT_VARIANT` (`react_to_reveal` default / `full` control).
+- Niche config: `lookbook.web.yaml` (or `video/choreography/web_*.py`). Fields: `language, region, content_language_preference, content_rating, moods, streaming_services, additional_subscriptions, stay_connected, vibe_like_keywords, vibe_avoid_keywords, preferred_genre_ids, avoid_genre_ids, search_terms, include_onboarding_payoff, feed_scrolls, explore_scrolls`.
+- Hook assets: `assets/hooks/<slug>_hook.mp4` exist for all five web niches, so `hook_end > 0` and the first-frame pain-point caption renders over the hook.
+- Welcome moods: `moods` lists up to 3 welcome tile ids (`laugh | thrill | cozy | mind | family | asia`). Capture taps them on `/onboarding` and records `welcome_moods` / `welcome_mood_genres` in the markers sidecar; downstream `verify_feed.py` and the engine queue echo them, and the vibe policy treats mood genre ids as preferred genres (the same merge the app does). Mobile capture uses the same field in `lookbook.yaml` / `Choreography.MOODS` and the same welcome picker on the new mobile wizard.
 - Onboarding payoff: when `include_onboarding_payoff: true`, markers remap `feed_start` to the **Recommended-For-You reveal** (the stylers use this as the reveal/transition beat) and keep `actual_feed_start`/`explore_start`.
 
 ---
@@ -59,6 +83,7 @@ Show a relatable frustration, then the BingeWise payoff: react to a few titles -
 2. **Prepare hook asset.** Export 1080x1920 mp4 (2–3s) to `assets/hooks/<slug>_hook.mp4`. (If no hook, pipeline still works but loses the problem-moment beat.)
 3. **Configure niche** in `lookbook.web.yaml`:
    - set `content_rating/streaming_services/region/language` for the persona.
+   - set `moods` to up to 3 welcome tiles matching the niche (e.g. `["asia"]` for anime, `["thrill"]` for horror, `["cozy", "laugh"]` for rom-com).
    - set `vibe_like_keywords` to recognizable on-niche titles (drives deterministic Vibe Check likes).
    - set `search_terms` to 1–2 on-niche titles to like/save.
    - `include_onboarding_payoff: true`, `feed_scrolls` 6–10, `explore_scrolls` 6–10.
@@ -72,7 +97,7 @@ Show a relatable frustration, then the BingeWise payoff: react to a few titles -
    WEB_BASE_URL=https://<env> WEB_HEADLESS=1 \
    python3 video/capture/web/web_auto_capture.py --choreography <slug> --count 5 --concurrency 2
    ```
-5. **What the choreography records:** register -> new onboarding v2 -> Vibe Check (likes on-niche by keyword) -> Taste Calibration -> Recommended-For-You reveal (payoff) -> search/seed like -> Feed scroll -> Explore scroll -> (best-effort delete). Markers written; reveal mapped as transition beat.
+5. **What the choreography records:** register -> onboarding welcome (mood tiles selected) -> region/language -> ratings -> streaming -> Vibe Check (likes on-niche by keyword) -> Taste Calibration -> Recommended-For-You reveal (payoff) -> Stay Connected -> search/seed like (opt-in) -> Feed scroll -> Explore scroll -> (best-effort delete). Markers written (including chosen moods); reveal mapped as transition beat.
 6. **Process/publish:** run `video/edit/watcher.py` (or let it watch). It trims/grades/overlays, mixes assets/music/SFX, generates caption/TTS, uploads/publishes.
 7. **QA gate:** confirm the reveal shows on-niche titles; hook reads in <2s; total <20s; captions safe area; no PII. If reveal is off-niche, tighten `vibe_like_keywords`/`search_terms` and rerun.
 
@@ -91,17 +116,18 @@ Lead with the artifact users would share (aesthetic watchlist/story card) so vie
 
 ### Feasibility
 - **Mobile app artifact:** FEASIBLE (exists now). `WatchlistStoryCard.kt` (1080x1920, multiple variants) + `WatchlistDetailScreen.kt` Story/Share flow + IG story save/share (`Ios/AndroidWatchlistShareLauncher`).
-- **Web artifact:** NOT YET (web watchlists exist, but no story-card render/export). 
+- **Web artifact:** Marketing Studio (`web/` in this repo) renders/exports story cards for the slideshow pipeline; the `bingewise-web` product app still has no card generator. Don't claim product-web parity on camera.
 - **Pipeline form:** video output; a photo slideshow is doable as a rendered video.
 
 ### Assets needed
-- A populated watchlist with strong posters (on-niche, 4–12 items) in the **mobile app**.
+- A populated watchlist with strong posters (on-niche, 4–12 items) in the **mobile app or Marketing Studio**.
 - Either: screen recording of the card, or exported card images (PNG) per variant.
 - Optional hook/caption: “my [niche] watchlist” / “which one are you watching?”
 
 ### Capture path
-- **Mobile (Android) for automation/capture:** extend/add a choreography to open watchlist -> tap Story -> regenerate variants -> hold/share/save; record via ADB. (Small choreography work; UI is confirmed.)
-- **Manual/asset export (fastest today):** export/save story card images from the mobile app, then assemble.
+- **Mobile (Android), automated:** `video/choreography/watchlist_story.py` (`--choreography watchlist_story`). Seeds a populated watchlist via API, deep-links `bingewise://watchlist/<id>`, records the Story sheet while saving ONE cover design, then pulls the saved PNG from `/sdcard/Pictures/BingeWise/` into the story-card folder and carries the watchlist items in markers for the watcher's body-card render.
+- **Web, automated:** `--capture-type story_card` on the web capture. Opens the seeded watchlist, taps “Share story card”, downloads ONE cover PNG (Polaroid by default), then fetches the seeded watchlist items into markers. The watcher renders a Marketing Studio-style Reels slideshow: cover → one body card per watchlist item (rank, backdrop, title, hook, year/type) → CTA card. If the watchlist payload can't be fetched, it falls back to downloading all five cover variants.
+- **Manual/asset export:** export/save story card images from either app, then assemble.
 
 ### Step-by-step process
 #### Option A — Manual export -> slideshow video (fastest, no new code)
@@ -114,17 +140,31 @@ Lead with the artifact users would share (aesthetic watchlist/story card) so vie
      -i music.mp3 -vf "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,format=yuv420p" \
      -t 10 -c:v libx264 -crf 20 -preset fast -c:a aac -shortest out_reels.mp4
    ```
-4. Drop into `incoming_videos/` (or bypass watcher and publish directly via `publish/*`) with a niche slug name.
+4. Drop into `incoming_videos/` (watcher → `shared/publish/`) or enqueue via the engine queue (`--mode storycards`) with a niche slug name.
 5. QA: card text readable, no cluttered UI chrome, first frame is the artifact (no app logo intro).
 
 #### Option B — Automated mobile capture (repeatable)
-1. Add an Android choreography (new) that: login/seed -> open Lists -> open target watchlist -> tap **Story** -> regenerate N times (capture each) / record the interaction.
-2. Run via `python3 video/capture/mobile/auto_capture.py --backend android --choreography <watchlist_story_card>`.
-3. Post-process as normal. (Requires mapping the mobile Story sheet controls; the share-card UI is in AdvancedRecommedationApp.)
+```bash
+python3 video/capture/mobile/auto_capture.py --backend android --choreography watchlist_story
+```
+The choreography (`video/choreography/watchlist_story.py`) creates a fresh account, onboards, API-seeds a watchlist, opens it via deep link, records the Story sheet while saving one cover card, and exports the PNG to `marketing_out/story_cards/watchlist_story/`. The watcher renders the Marketing Studio-style slideshow (cover → one body card per item → CTA) from the watchlist payload in markers. Markers: `story_open`, `story_card_1`, `story_end`, `story_watchlist`.
 
-#### Option C — Web parity (product work, then automate)
-1. Build a web story-card renderer/export (parity with `WatchlistStoryCard.kt`) in `bingewise-web`.
-2. Capture via web backend like Type 3.
+#### Option C — Web sheet capture (repeatable)
+```bash
+WEB_BASE_URL=https://www.bingewise.net python3 video/capture/web/web_auto_capture.py \
+  --choreography anime_feed_web --capture-type type2
+```
+Records the story-card sheet and downloads the single cover card, captures the
+seeded watchlist items, and (in the watcher) renders one body card per item +
+a CTA into `marketing_out/story_cards/<slug>/`. The recorded segment is clipped by the
+`story_start`/`story_end` markers.
+
+#### Processing
+- The watcher reads the exported cards and renders the artifact-first slideshow
+  (2s per card + niche music) as the Type 2 output; the recorded sheet clip is
+  the fallback when no cards were exported.
+- The same card folder also works with the engine queue:
+  `python3 -m engine --mode storycards --story-cards-dir ./marketing_out/story_cards/<slug>`.
 
 ### Variations
 - “My Top 5 [genre]” card, “what we’re watching” shared list card, seasonal/holiday list.
@@ -186,6 +226,7 @@ One friend “puts another on” to BingeWise (e.g., shared watchlist stops the 
 ### Capture path
 - **Web backend** for the screen segment (watchlist detail + browse/add). May require a small choreography extension for “open watchlist -> scroll items -> add to list / share” flow (current web choreography covers onboarding/feed/explore/search-seed).
 - **Manual screen recording** on a real device is also acceptable (and fits the UGC feel).
+- **Simultaneous dual-context capture (implemented):** `web_auto_capture.py --capture-type type4` records two accounts at once — updater seeds a public list *without* the hero title, recipient views it, updater adds the hero title on camera (search -> Track title, synced into the list via `POST /api/watchlists/{id}/items` at position 1), recipient reloads and the hero is revealed first, then taps into detail. Outputs: recipient recording as the primary incoming mp4 + updater recording as `<stem>.updater.mp4` — feed both into `video/edit/format_b.py` as the `--screen-b` (updater/add) and `--screen-a` (recipient/list+payoff) slots, with the live-action hook as `--hook`.
 
 ### Step-by-step process
 1. **Prep the list (off-camera):** create a niche watchlist on a real/seed account, add 8–12 on-niche titles, make it public/shared as needed.
@@ -241,14 +282,17 @@ Ground the app in a real moment, then show one useful action/payoff in the UI.
 
 | Item | Status | Action |
 |---|---|---|
-| Web capture + new onboarding v2 + payoff markers + parallel runs | **DONE** (`video/capture/web/web_*`, `video/choreography/web_*`, `lookbook.web.yaml`) | Use as-is; QA selectors against live env. |
+| Web capture + new onboarding v2 (welcome mood picker) + payoff markers + parallel runs | **DONE** (`video/capture/web/web_*`, `video/choreography/web_*`, `lookbook.web.yaml`, `shared/moods.py`) | Use as-is; QA selectors against live env. |
+| Mobile capture welcome mood picker + mobile v2 wizard | **DONE** (`video/choreography/base.py`, `video/choreography/lookbook_loader.py`, `video/lookbook.yaml`, `shared/moods.py`) | New mobile wizard driven with legacy-flow fallback; QA against a connected device. |
 | Hook-clip prepend (`assets/hooks/<slug>_hook.mp4`) | **DONE** | Supply per-niche hook mp4s. |
-| Silent/no-TTS render mode (Type 3) | **SMALL GAP** | Add `VOICEOVER_ENABLED=0` (or `--silent`) in watcher/styler to skip TTS and keep assets/music/captions. |
-| Watchlist/share screen choreography (Type 4/5 UI segment) | **SMALL GAP** | Add `web_watchlist_flow` choreography (login -> open list -> scroll/share/add). |
-| Mobile story-card capture choreography (Type 2 automated) | **SMALL GAP** (mobile-only) | Add Android choreography for Watchlist -> Story -> regenerate/save; or export manually. |
-| Web story-card generator (Type 2 web parity) | **PRODUCT GAP** (bingewise-web) | Build card renderer/export; then capture like Type 3. |
+| Silent/no-TTS render mode (Type 3) | **DONE** (automatic) | `--capture-type type3` writes `capture_type` into the markers sidecar; watcher skips TTS and `niche_styler._strip_voiceovers` drops ducked VO cues while keeping music/SFX/captions. No flag needed. |
+| Watchlist/share screen choreography (Type 4/5 UI segment) | **DONE for Type 4 dual** (`execute_dual`: two accounts, seeded shared list, add -> refresh reveal); single-context `web_watchlist_flow` still gap for generic flows | Use `--capture-type type4` (dual output: recipient primary + updater side file). **Processing is automatic:** watcher detects the `.updater.mp4` sidecar and renders one Format B video via `format_b.build_format_b_spec_from_markers` (list/payoff from recipient, add slot from updater). `video/edit/format_b.py` CLI still supports manual hook/trim overrides. |
+| Type 4 dual -> Format B processing | **DONE** (`video/edit/watcher.py` + `video/edit/format_b.py`, tests `test_type4_wiring.py`) | Drop both files into `incoming_videos/` (or run the capture); watcher pairs them, skips standalone updater processing, and cleans both after publish. Degraded captures without a sidecar fall back to a solo edit. |
+| Story-card capture (Type 2 automated) | **DONE** — mobile `watchlist_story` choreography + web `--capture-type type2` sheet capture | Both paths export PNGs to `marketing_out/story_cards/<slug>/`; watcher renders the artifact slideshow, engine `storycards` mode queues it (see `tests/test_story_card_capture.py`). |
+| Story-card burn-in into app videos | **DONE** (`niche_styler._apply_story_cards`, applied to standard reels and Type 4 Format B) | Drop cover/CTA PNGs in the slug folder; they become intro/CTA overlays. |
 | Search filters (genre/runtime/year/rating/streaming) UI | **PRODUCT/CLAIM GAP** | Don’t demo as a filter UI unless built; current web search is query+trending. |
 | Live-action / UGC framing (Types 1/4/5 hooks) | **EXTERNAL (you)** | Provide hook clips; pipeline concatenates. |
+| Per-type video evaluation + feedback | **DONE** (`video/evaluate.py`, watcher integration, `docs/VIDEO_EVALUATION.md`) | Every processed video is scored against its type's capture/processing expectations and queued runs carry the evaluation summary; `python3 video/evaluate.py --report` aggregates failing checks into capture/processing/config actions. |
 
 ## 7. Suggested production cadence (benchmarks)
 - Post 5–7 short variations/week per winning format; 1 use case per clip.
@@ -261,8 +305,20 @@ Ground the app in a real moment, then show one useful action/payoff in the UI.
 # Setup
 ./scripts/setup_web_capture.sh
 
-# Type 1 / 3: web onboarding payoff + feed (new onboarding)
+# Type 1: web onboarding payoff + feed (new onboarding)
 WEB_BASE_URL=https://<env> python3 video/capture/web/web_auto_capture.py --choreography anime_feed_web
+
+# Type 2: story-card sheet capture (downloads variant PNGs for the slideshow)
+WEB_BASE_URL=https://<env> python3 video/capture/web/web_auto_capture.py --choreography anime_feed_web --capture-type type2
+
+# Type 3: same capture, silent processing (VO stripped automatically downstream)
+WEB_BASE_URL=https://<env> python3 video/capture/web/web_auto_capture.py --choreography anime_feed_web --capture-type type3
+
+# Type 4: dual two-account watchlist capture -> automatic Format B video
+WEB_BASE_URL=https://<env> python3 video/capture/web/web_auto_capture.py --choreography anime_feed_web --capture-type type4
+
+# Type 5: search -> detail -> save capture (trimmed in processing)
+WEB_BASE_URL=https://<env> python3 video/capture/web/web_auto_capture.py --choreography anime_feed_web --capture-type type5
 
 # Batch / parallel
 WEB_BASE_URL=https://<env> python3 video/capture/web/web_auto_capture.py --choreography anime_feed_web --count 5 --concurrency 2
@@ -270,9 +326,23 @@ WEB_BASE_URL=https://<env> python3 video/capture/web/web_auto_capture.py --chore
 # All web niches
 WEB_BASE_URL=https://<env> python3 video/capture/web/web_auto_capture.py --all --concurrency 2
 
-# Android/mobile-only (e.g. story-card capture when added)
-python3 video/capture/mobile/auto_capture.py --backend android --choreography <name>
+# Android/mobile-only (e.g. story-card capture)
+python3 video/capture/mobile/auto_capture.py --backend android --choreography watchlist_story
+
+# Mobile/web wrapper can also select a processing type (type4 is web-only: needs two contexts)
+python3 video/capture/mobile/auto_capture.py --backend web --choreography anime_feed_web --capture-type type3
+
+# Audit a capture: niche match rate of the first feed refresh + vibe/training
+# markers + account-deletion state (exit 1 below --threshold; CI-friendly)
+python3 video/verify_feed.py incoming_videos/<recording>.markers.json --slug anime_feed
 
 # Process/publish
 python3 video/edit/watcher.py
+
+# Evaluation (automatic per processed video) + aggregate improvement feedback
+python3 video/evaluate.py --report
+
+# Slideshow route (Type 2 / Format C via engine queue)
+python3 -m engine --mode storycards --story-cards-dir ./marketing_out/story_cards/<slug>
+python3 -m engine --publish-queue   # or approve/publish from the studio Queue tab
 ```

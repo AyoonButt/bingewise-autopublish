@@ -330,9 +330,28 @@ class SlideshowTest(unittest.TestCase):
         self.assertIn("scale=1080:1920", body)
         self.assertIn("crop=1080:1920", body)
         self.assertIn("drawtext", body)
+        self.assertIn("fontfile=", body)
         self.assertIn("eq=brightness=-0.18", body)
         cover = frame_filter(1080, 1920, "Headline", "Eyebrow", "cover")
         self.assertNotIn("brightness=-0.18", cover)
+
+    def test_build_slideshow_prerendered_cards_skip_drawtext_and_dim(self):
+        cmds = []
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "card.png")
+            with open(p, "wb") as fh:
+                fh.write(b"x")
+            frames = [
+                {"role": "cover", "pre_rendered": True},
+                {"role": "body", "pre_rendered": True, "title": "Alien"},
+                {"role": "cta", "pre_rendered": True},
+            ]
+            build_slideshow(frames, [p, p, p], os.path.join(td, "out.mp4"),
+                            runner=lambda c: cmds.append(c))
+        for clip_cmd in cmds[:-1]:
+            vf = clip_cmd[clip_cmd.index("-vf") + 1]
+            self.assertNotIn("drawtext", vf)
+            self.assertNotIn("brightness=-0.18", vf)
 
     def test_build_slideshow_command_construction(self):
         cmds = []
@@ -364,6 +383,12 @@ class SlideshowTest(unittest.TestCase):
             out = os.path.join(td, "out.mp4")
             build_slideshow(frames, posters, out, seconds_per_frame=1.0)
             self.assertGreater(os.path.getsize(out), 0)
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                 "-of", "default=nw=1:nk=1", out],
+                capture_output=True, text=True, check=True)
+            # 2 stills × 1.0s each (the -loop 1 fix; was 0.067s/2 frames)
+            self.assertGreaterEqual(float(probe.stdout.strip()), 1.8)
 
 
 class ClientsTest(unittest.TestCase):

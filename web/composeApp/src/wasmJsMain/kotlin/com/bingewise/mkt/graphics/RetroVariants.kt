@@ -45,7 +45,8 @@ internal fun CardPainter.renderFilmStrip(input: RenderStoryCardInput) {
     inDesign {
         canvas.drawRect(Rect.makeWH(1080f, 1920f), fill(0xFF0F0F0F.toInt()))
         filmArea(input) { top, bottom, gw ->
-            val total = input.posterCount
+            // Mobile passes items.take(12) to Film Strip; cap here too.
+            val total = input.posterCount.coerceAtMost(12)
             if (total == 0) return@filmArea
             val m = filmStripMetrics(total, gw, bottom - top)
             rowsFrom(m, top, bottom, gw) { row, rowIndex ->

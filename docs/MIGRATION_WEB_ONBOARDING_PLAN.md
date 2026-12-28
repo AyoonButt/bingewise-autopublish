@@ -30,10 +30,11 @@ This plan assumes the web mobile UI is a near-replica of the mobile app (confirm
 
 ### 2.3 New web onboarding (target reference, in bingewise-web)
 Source of truth: `bingewise-web/src/lib/onboarding-progress.ts`
-- V2 step order: `welcome -> region-language -> content-rating (ratings) -> streaming -> stay-connected -> vibe-check -> taste-calibration -> recommended-for-you`.
+- V2 step order: `welcome (mood tiles) -> region-language -> content-rating (ratings) -> streaming -> vibe-check -> taste-calibration -> recommended-for-you -> stay-connected` (web; the mobile wizard currently runs Stay Connected before Vibe Check).
+- Welcome mood tiles: `laugh`, `thrill`, `cozy`, `mind`, `family`, `asia` (up to 3); picks write genre ids into `preferredGenres` only, never `vibe*` fields (see `bingewise-web/docs/onboarding-v2-mood-picker-plan.md`).
 - Legacy routes exist for fallback only (`/onboarding/basics|genres|notifications|privacy|review`), not the primary v2 path.
 - Key web pages/components:
-  - `/onboarding` welcome + resume (`src/app/onboarding/page.tsx`)
+  - `/onboarding` welcome: mood picker tiles ("What sounds good tonight?", up to 3) + Continue / Resume Setup (`src/app/onboarding/page.tsx`, `src/components/onboarding/MoodTiles.tsx`)
   - `/onboarding/region-language` language/region + content-language preference
   - `/onboarding/ratings` content rating
   - `/onboarding/streaming` provider selection/reorder
@@ -114,14 +115,14 @@ Current mobile flow creates a throwaway account per run (`bw{ts}@mailinator`), c
 1. **Launch / clean session**: new browser context (mobile emulated), go to site.
 2. **Create account**: `/auth/register` (name/username/email/password) -> logged in. Handle "guest/onboarding gate" redirects as `register/page.tsx` does.
 3. **Onboarding (new v2)** — drive the actual product value path:
-   - `/onboarding` (welcome) -> Start.
+   - `/onboarding` (welcome) -> pick configured mood tiles (up to 3) -> Continue.
    - `/onboarding/region-language`: set language, region, content-language preference.
    - `/onboarding/ratings`: set content rating.
    - `/onboarding/streaming`: select niche-relevant providers (and reorder where the UI supports it) -> Next.
-   - `/onboarding/stay-connected`: choose notification/alerts option (default OFF for capture reliability unless needed) -> Next.
    - `/onboarding/vibe-check`: perform deterministic niche picks (see §7) -> complete deck.
    - `/onboarding/taste-calibration`: let animation play (short beat) -> auto-advances.
    - `/onboarding/recommended-for-you`: wait for preview/load; (for authenticated user) finalize/save; **this is a key on-camera payoff** (see §7).
+   - `/onboarding/stay-connected`: browser-alert opt-in (default OFF for capture reliability) -> Next -> feed.
 4. **Niche search/seed actions (on web)**: use web search/detail flows to like/save a known on-niche title (replacement for old `_search_and_like`). This reinforces taste and gives recognizable footage.
 5. **Training pass (off-camera or minimal)**: interact with feed/explore to reinforce niche (likes/saves on on-niche items; skip/not-interested on off-niche where available). Because there is no logcat, base decisions on visible card metadata/heuristics (title match list, genre labels if surfaced) or on deterministic navigation patterns; keep this best-effort and non-fatal.
 6. **Recording pass (on-camera)**: record the segments selected for the ad (see §7.3) — at minimum Home feed scroll + Explore/trailers; optionally include the onboarding payoff.

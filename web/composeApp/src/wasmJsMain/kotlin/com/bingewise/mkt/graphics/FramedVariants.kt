@@ -69,10 +69,13 @@ internal fun CardPainter.storyPosterCard(image: Image?, dst: Rect, corner: Float
 
 internal fun CardPainter.renderFramed(input: RenderStoryCardInput, fan: Boolean) {
     sharedBackground(input.accent)
+    // Match WatchlistStoryCard.kt's poster caps before layout math: FAN uses
+    // `posters.take(4)` and COLLAGE/FILM_STRIP receive `items.take(12)`.
+    val shownCount = input.posterCount.coerceAtMost(if (fan) 4 else 12)
     framedChrome(input) { gw, gh, ox, oy ->
         val spacing = sx(16f)
         if (fan) {
-            val poses = fanLayout(input.posterCount, gw, gh, sx(40f))
+            val poses = fanLayout(shownCount, gw, gh, sx(40f))
             poses.forEachIndexed { i, pose ->
                 val img = decodeImage(input.posters.getOrNull(i))
                 canvas.save()
@@ -85,7 +88,7 @@ internal fun CardPainter.renderFramed(input: RenderStoryCardInput, fan: Boolean)
                 canvas.restore()
             }
         } else {
-            collageLayout(input.posterCount, gw, gh, spacing).forEachIndexed { i, box ->
+            collageLayout(shownCount, gw, gh, spacing).forEachIndexed { i, box ->
                 val img = decodeImage(input.posters.getOrNull(i))
                 val dst = Rect.makeXYWH(ox + box.x, oy + box.y, box.w, box.h)
                 storyPosterCard(img, dst, sx(12f))

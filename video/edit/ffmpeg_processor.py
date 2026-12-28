@@ -207,6 +207,9 @@ def _build_filter_complex(
     logo_idx: Optional[int],
     badge_indices: list,
     image_indices: Optional[list] = None,
+    frame_idx: Optional[int] = None,
+    single_frame_idx: Optional[int] = None,
+    crop_os_chrome: bool = True,
 ) -> tuple:
     """
     Build the -filter_complex string.
@@ -226,36 +229,149 @@ def _build_filter_complex(
     # Clamp so fade-in/out never overlap on a very short clip
     fd = max(min(edit_spec.loop_fade_duration, out_dur / 4), 0.0)
 
-    # 1. Per-segment trim + speed adjust — seg.source selects which -i input
-    # to pull from (0 = produce()'s main input_path, 1+ = extra_inputs, in
-    # the order passed to produce()), so segments can splice in footage from
-    # more than one source file.
-    for i, seg in enumerate(segments):
-        parts.append(
-            f"[{seg.source}:v]trim=start={seg.start:.4f}:end={seg.end:.4f},"
-            f"setpts=(PTS-STARTPTS)/{seg.speed:.4f}[v{i}]"
+    # 1. Normalize each segment to the final 1080x1920 frame **before** concat
+    #    (centre crop -> crop OS chrome -> scale). Normalizing per segment lets
+    #    a dual split-screen segment compose two normalized sources side-by-side
+    #    while regular slices still concatenate identically.
+    cw, ch, cx, cy = _crop_params(src_w, src_h)
+    if crop_os_chrome:
+        # Android screenrecord captures carry status/nav bars; crop them.
+        chrome_scale = src_w / OS_CHROME_REF_WIDTH
+        top_crop = min(int(OS_CHROME_TOP_PX * chrome_scale), ch - 1)
+        bottom_crop = min(int(OS_CHROME_BOTTOM_PX * chrome_scale), ch - top_crop - 1)
+        inner_h = ch - top_crop - bottom_crop
+        norm = (
+            f"crop={cw}:{ch}:{cx}:{cy},"
+            f"crop={cw}:{inner_h}:0:{top_crop},"
+            f"scale={OUTPUT_WIDTH}:{OUTPUT_HEIGHT},setsar=1,fps=30,format=yuv420p"
+        )
+    else:
+        # Web/browser recordings have no OS chrome — keep the full frame so
+        # the app's header and bottom nav stay visible.
+        norm = (
+            f"crop={cw}:{ch}:{cx}:{cy},"
+            f"scale={OUTPUT_WIDTH}:{OUTPUT_HEIGHT},setsar=1,fps=30,format=yuv420p"
         )
 
-    # 2. Concat all segments
+    # Side-by-side dual-phone panel geometry (9:16 exact panels inside 9:16
+    # Reel, with dark bands above/below for captions).
+    margin = 12
+    panel_w = 522
+    panel_h = 928
+    panel_y = (OUTPUT_HEIGHT - panel_h) // 2
+    panel_x2 = margin + panel_w + margin
+
+    for i, seg in enumerate(segments):
+        layout = getattr(seg, "layout", "single")
+        has_pair = (
+            seg.pair_source is not None
+            and seg.pair_start is not None
+            and seg.pair_end is not None
+        )
+        if layout == "phone":
+            # Single centered phone mockup (payoff segment) on the same
+            # backdrop/frame as the two-phone hook and split.
+            dur = (seg.end - seg.start) / max(seg.speed, 0.01)
+            a_end = seg.start + dur * seg.speed
+            from video.edit.two_phone_hook import (
+                SCREEN_W, SCREEN_H, SINGLE_SCREEN_X, SCREEN_Y,
+            )
+            parts.append(
+                f"[{seg.source}:v]trim=start={seg.start:.4f}:end={a_end:.4f},"
+                f"setpts=(PTS-STARTPTS)/{seg.speed:.4f},{norm},"
+                f"scale={SCREEN_W}:{SCREEN_H}[phone1_a{i}]"
+            )
+            parts.append(
+                f"color=c=0x0A0A12:s={OUTPUT_WIDTH}x{OUTPUT_HEIGHT}:r=30:d={dur:.4f}[phone1_bg{i}]"
+            )
+            parts.append(
+                f"[phone1_bg{i}][phone1_a{i}]overlay=x={SINGLE_SCREEN_X}:y={SCREEN_Y}:shortest=1[phone1_s{i}]"
+            )
+            if single_frame_idx is not None:
+                parts.append(
+                    f"[{single_frame_idx}:v]format=rgba,setpts=PTS-STARTPTS[phone1_frame{i}]"
+                )
+                parts.append(
+                    f"[phone1_s{i}][phone1_frame{i}]overlay=x=0:y=0:shortest=1,"
+                    f"format=yuv420p[v{i}]"
+                )
+            else:
+                parts.append(f"[phone1_s{i}]format=yuv420p[v{i}]")
+        elif layout in ("split", "phones") and has_pair:
+            dur = min(seg.end - seg.start, seg.pair_end - seg.pair_start) / max(seg.speed, 0.01)
+            a_end = seg.start + dur * seg.speed
+            b_start = seg.pair_start
+            b_end = b_start + dur * seg.speed
+            if layout == "phones":
+                # Two-phone hook opener: each recording plays inside a phone
+                # screen window; the RGBA frame PNG (bezel, island, rounded
+                # corners) is overlaid on top.
+                from video.edit.two_phone_hook import (
+                    SCREEN_W, SCREEN_H, LEFT_SCREEN_X, RIGHT_SCREEN_X, SCREEN_Y,
+                )
+                parts.append(
+                    f"[{seg.source}:v]trim=start={seg.start:.4f}:end={a_end:.4f},"
+                    f"setpts=(PTS-STARTPTS)/{seg.speed:.4f},{norm},"
+                    f"scale={SCREEN_W}:{SCREEN_H}[phone_a{i}]"
+                )
+                parts.append(
+                    f"[{seg.pair_source}:v]trim=start={b_start:.4f}:end={b_end:.4f},"
+                    f"setpts=(PTS-STARTPTS)/{seg.speed:.4f},{norm},"
+                    f"scale={SCREEN_W}:{SCREEN_H}[phone_b{i}]"
+                )
+                parts.append(
+                    f"color=c=0x0A0A12:s={OUTPUT_WIDTH}x{OUTPUT_HEIGHT}:r=30:d={dur:.4f}[phone_bg{i}]"
+                )
+                parts.append(
+                    f"[phone_bg{i}][phone_a{i}]overlay=x={LEFT_SCREEN_X}:y={SCREEN_Y}:shortest=1[phone_l{i}]"
+                )
+                parts.append(
+                    f"[phone_l{i}][phone_b{i}]overlay=x={RIGHT_SCREEN_X}:y={SCREEN_Y}:shortest=1[phone_r{i}]"
+                )
+                if frame_idx is not None:
+                    parts.append(
+                        f"[{frame_idx}:v]format=rgba,setpts=PTS-STARTPTS[phone_frame{i}]"
+                    )
+                    parts.append(
+                        f"[phone_r{i}][phone_frame{i}]overlay=x=0:y=0:shortest=1,"
+                        f"format=yuv420p[v{i}]"
+                    )
+                else:
+                    parts.append(f"[phone_r{i}]format=yuv420p[v{i}]")
+            else:
+                parts.append(
+                    f"[{seg.source}:v]trim=start={seg.start:.4f}:end={a_end:.4f},"
+                    f"setpts=(PTS-STARTPTS)/{seg.speed:.4f},{norm},"
+                    f"scale={panel_w}:{panel_h}[split_a{i}]"
+                )
+                parts.append(
+                    f"[{seg.pair_source}:v]trim=start={b_start:.4f}:end={b_end:.4f},"
+                    f"setpts=(PTS-STARTPTS)/{seg.speed:.4f},{norm},"
+                    f"scale={panel_w}:{panel_h}[split_b{i}]"
+                )
+                parts.append(
+                    f"color=c=0x0E0E13:s={OUTPUT_WIDTH}x{OUTPUT_HEIGHT}:r=30:d={dur:.4f}[split_bg{i}]"
+                )
+                parts.append(
+                    f"[split_bg{i}][split_a{i}]overlay=x={margin}:y={panel_y}:shortest=1[split_t{i}]"
+                )
+                parts.append(
+                    f"[split_t{i}][split_b{i}]overlay=x={panel_x2}:y={panel_y}:shortest=1,"
+                    f"format=yuv420p[v{i}]"
+                )
+        else:
+            parts.append(
+                f"[{seg.source}:v]trim=start={seg.start:.4f}:end={seg.end:.4f},"
+                f"setpts=(PTS-STARTPTS)/{seg.speed:.4f},{norm}[v{i}]"
+            )
+
+    # 2. Concat all normalized segments
     n = len(segments)
     concat_inputs = "".join(f"[v{i}]" for i in range(n))
     parts.append(f"{concat_inputs}concat=n={n}:v=1:a=0[vcat]")
 
-    # 3. Centre crop, then crop off the OS status/nav bars, then scale back up
-    # to fill 1080×1920 (see OS_CHROME_*_PX above).
-    cw, ch, cx, cy = _crop_params(src_w, src_h)
-    chrome_scale = src_w / OS_CHROME_REF_WIDTH
-    top_crop = min(int(OS_CHROME_TOP_PX * chrome_scale), ch - 1)
-    bottom_crop = min(int(OS_CHROME_BOTTOM_PX * chrome_scale), ch - top_crop - 1)
-    inner_h = ch - top_crop - bottom_crop
-    parts.append(
-        f"[vcat]crop={cw}:{ch}:{cx}:{cy},"
-        f"crop={cw}:{inner_h}:0:{top_crop},"
-        f"scale={OUTPUT_WIDTH}:{OUTPUT_HEIGHT}[vcrop]"
-    )
-
-    # 4. Color grade (chain depends on which filters the preset uses)
-    chain = "vcrop"
+    # 3. Color grade (chain depends on which filters the preset uses)
+    chain = "vcat"
     preset = COLOR_PRESETS.get(color_preset, {})
     if "colorbalance" in preset:
         parts.append(f"[{chain}]colorbalance={preset['colorbalance']}[vcb]")
@@ -264,7 +380,21 @@ def _build_filter_complex(
         parts.append(f"[{chain}]eq={preset['eq']}[veq]")
         chain = "veq"
 
-    # 5. Text overlays (timed via ffmpeg enable expression)
+    # 3a. Story-card image overlays — full-frame PNGs (intro cover / CTA card).
+    # Applied BEFORE captions so Format B/standard captions stay visible over
+    # the intro card instead of being painted underneath it.
+    for j, idx in enumerate(image_indices or []):
+        ov = edit_spec.image_overlays[j]
+        enable = f"between(t,{ov.start:.2f},{ov.start + ov.duration:.2f})"
+        parts.append(
+            f"[{idx}:v]scale={OUTPUT_WIDTH}:{OUTPUT_HEIGHT}:force_original_aspect_ratio=increase,"
+            f"crop={OUTPUT_WIDTH}:{OUTPUT_HEIGHT}[img{j}]"
+        )
+        parts.append(f"[{chain}][img{j}]overlay=x=0:y=0:enable='{enable}'[vimg{j}]")
+        chain = f"vimg{j}"
+
+    # 4. Text overlays (timed via ffmpeg enable expression) — drawn after story
+    #    cards so the hook/caption copy is readable on top of the intro card.
     for j, ov in enumerate(overlays):
         wrapped_text = _wrap_text(ov.text, ov.fontsize)
         safe_text = wrapped_text.replace("\\", "\\\\").replace("'", "’").replace(":", "\\:")
@@ -283,21 +413,6 @@ def _build_filter_complex(
             f"{box_str}[vt{j}]"
         )
         chain = f"vt{j}"
-
-    # 5a. Story-card image overlays (Phase 3) — full-frame Marketing Studio
-    # PNGs (intro cover / CTA card) scaled+cropped to output size, shown only
-    # inside their window. Applied before text/end-card steps so any drawtext
-    # still lands on top; a CTA card replaces the branding end card upstream
-    # (niche_styler clears end_card when a CTA card is present).
-    for j, idx in enumerate(image_indices or []):
-        ov = edit_spec.image_overlays[j]
-        enable = f"between(t,{ov.start:.2f},{ov.start + ov.duration:.2f})"
-        parts.append(
-            f"[{idx}:v]scale={OUTPUT_WIDTH}:{OUTPUT_HEIGHT}:force_original_aspect_ratio=increase,"
-            f"crop={OUTPUT_WIDTH}:{OUTPUT_HEIGHT}[img{j}]"
-        )
-        parts.append(f"[{chain}][img{j}]overlay=x=0:y=0:enable='{enable}'[vimg{j}]")
-        chain = f"vimg{j}"
 
     # 5b. Transition — quick dip-to-black blink at a given output timestamp (the
     # hook→feed reveal beat), same proven enable-gated eq pattern as the end-card
@@ -422,7 +537,8 @@ def _build_filter_complex(
     return ";".join(parts), video_out, audio_out
 
 
-def produce(input_path: str, edit_spec: EditSpec, extra_inputs: Optional[list] = None) -> str:
+def produce(input_path: str, edit_spec: EditSpec, extra_inputs: Optional[list] = None,
+            crop_os_chrome: bool = True) -> str:
     """
     Full editing pipeline: speed ramp + color grade + text overlay + background music.
     Uses subprocess ffmpeg with a single -filter_complex pass.
@@ -501,11 +617,35 @@ def produce(input_path: str, edit_spec: EditSpec, extra_inputs: Optional[list] =
             transition_start=edit_spec.transition_start,
             audio_cues=edit_spec.audio_cues, end_card=edit_spec.end_card,
             image_overlays=present_overlays,
+            hook_backdrop_path=edit_spec.hook_backdrop_path,
         )
+
+    # Phone frame PNGs (RGBA with transparent screen windows) for
+    # Segment(layout="phones", dual) and Segment(layout="phone", centered
+    # payoff). Rendered/cached from the hook backdrop if set.
+    layouts = [getattr(s, "layout", "single") for s in edit_spec.segments]
+    frame_idx = None
+    single_frame_idx = None
+    if "phones" in layouts or "phone" in layouts:
+        from video.edit.two_phone_hook import ensure_frame
+
+        backdrop = getattr(edit_spec, "hook_backdrop_path", None)
+        if "phones" in layouts:
+            frame_path = ensure_frame(backdrop, mode="dual")
+            cmd += ["-loop", "1", "-framerate", "30", "-i", frame_path]
+            frame_idx = next_idx
+            next_idx += 1
+        if "phone" in layouts:
+            single_frame_path = ensure_frame(backdrop, mode="single")
+            cmd += ["-loop", "1", "-framerate", "30", "-i", single_frame_path]
+            single_frame_idx = next_idx
+            next_idx += 1
 
     fc, video_out, audio_out = _build_filter_complex(
         edit_spec, src_w, src_h, out_dur,
         music_idx, cue_indices, logo_idx, badge_indices, image_indices,
+        frame_idx=frame_idx, single_frame_idx=single_frame_idx,
+        crop_os_chrome=crop_os_chrome,
     )
 
     cmd += ["-filter_complex", fc, "-map", f"[{video_out}]"]

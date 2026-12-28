@@ -4,7 +4,10 @@ auto_capture.py — entry point called by cron.
 Usage:
     python video/capture/mobile/auto_capture.py                        # default choreography
     python video/capture/mobile/auto_capture.py --choreography anime_feed
+    python video/capture/mobile/auto_capture.py --capture-type silent_reveal   # silent reel (legacy --capture-type type3)
 """
+
+from __future__ import annotations
 
 import argparse
 import importlib
@@ -23,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirna
 from config import (
     INCOMING_DIR, LOGS_DIR, REMOTE_RECORDING_PATH, HOOKS_DIR
 )
+from shared.capture_types import capture_type_choices, normalize_capture_type
 from video.capture.mobile.adb_controller import ADBController
 from video.capture.mobile.logcat_reader import LogcatReader
 
@@ -62,20 +66,35 @@ def _probe_duration(path: str) -> float:
     return float(result.stdout.strip())
 
 
-def _write_markers_sidecar(local_path, hook_path, capture_markers):
+def _write_markers_sidecar(local_path, hook_path, capture_markers, capture_type="reaction_reveal"):
     """Write <local_path>.markers.json — source-time offsets (seconds) within the
     final concatenated raw file. Consumed by video/edit/niche_styler.py's NICHE_SCRIPTS
     to position the transition/payoff/audio-cue effects; harmless to write (and
-    ignore) for every other niche."""
+    ignore) for every other niche.
+
+    `capture_type` matches the web capture sidecar field so the watcher/styler
+    apply the same type-driven processing to mobile captures (type3 silent,
+    type5 search->save window, etc.).
+    """
     hook_end = _probe_duration(hook_path) if hook_path else 0.0
     feed_start = hook_end
 
     markers = {
         "hook_end": hook_end,
         "feed_start": feed_start,
+        "capture_type": normalize_capture_type(capture_type, "reaction_reveal"),
+        "capture_backend": "android",
     }
     for key, offset in capture_markers.items():
-        markers[key] = feed_start + offset
+        # Non-timestamp metadata (welcome_moods strings, story_card_* values,
+        # flags) passes through verbatim; only float times get offset.
+        if isinstance(offset, (str, bool, int)):
+            markers[key] = offset
+            continue
+        try:
+            markers[key] = feed_start + offset
+        except TypeError:
+            pass
 
     markers_path = os.path.splitext(local_path)[0] + ".markers.json"
     with open(markers_path, "w") as f:
@@ -90,15 +109,18 @@ def load_choreography(name: str):
       1. Hand-authored module file — video/choreography/<name>.py  (e.g. anime_feed.py)
       2. Dynamic class built from lookbook.yaml via lookbook_loader
     """
-    # 1. Try a hand-authored module file first
-    try:
-        module = importlib.import_module(f"choreography.{name}")
-        class_name = "".join(part.capitalize() for part in name.split("_")) + "Choreography"
+    # 1. Try a hand-authored module file first. Both import roots are tried:
+    #    `choreography.<name>` works when video/ is on sys.path, while
+    #    `video.choreography.<name>` works from the repo root.
+    class_name = "".join(part.capitalize() for part in name.split("_")) + "Choreography"
+    for module_name in (f"choreography.{name}", f"video.choreography.{name}"):
+        try:
+            module = importlib.import_module(module_name)
+        except ModuleNotFoundError:
+            continue
         cls = getattr(module, class_name, None)
         if cls is not None:
             return cls()
-    except ModuleNotFoundError:
-        pass
 
     # 2. Fall back to lookbook.yaml
     try:
@@ -112,7 +134,7 @@ def load_choreography(name: str):
         sys.exit(1)
 
 
-def run(choreography_name: str):
+def run(choreography_name: str, capture_type: str | None = None):
     os.makedirs(INCOMING_DIR, exist_ok=True)
     os.makedirs(LOGS_DIR, exist_ok=True)
 
@@ -125,6 +147,17 @@ def run(choreography_name: str):
 
     choreography = load_choreography(choreography_name)
     log.info(f"Starting choreography: {choreography.name}")
+
+    resolved_type = normalize_capture_type(
+        capture_type or getattr(choreography, "CAPTURE_TYPE", None) or "reaction_reveal",
+        "reaction_reveal",
+    )
+    if resolved_type == "shared_watchlist":
+        raise SystemExit(
+            "--capture-type shared_watchlist (legacy type4) needs two simultaneous browser contexts "
+            "(web-only). Use video/capture/web/web_auto_capture.py --capture-type shared_watchlist."
+        )
+    log.info("Mobile capture type: %s", resolved_type)
 
     # Wake device and clear old logcat so only this session's logs are parsed
     adb.wake_device()
@@ -164,7 +197,8 @@ def run(choreography_name: str):
         log.info(f"Concatenating {len(clips)} clip(s) → {local_path}")
         concat_clips(clips, local_path)
 
-        _write_markers_sidecar(local_path, hook_path, choreography.capture_markers)
+        _write_markers_sidecar(local_path, hook_path, choreography.capture_markers,
+                               capture_type=resolved_type)
 
     log.info(f"Capture complete: {local_path}")
     return local_path
@@ -183,6 +217,14 @@ def main():
         default="android",
         help="Capture backend: android (ADB device) or web (bingewise-web mobile UI)",
     )
+    parser.add_argument(
+        "--capture-type",
+        choices=capture_type_choices(),
+        default=None,
+        help="Capture intent (default: choreography CAPTURE_TYPE, else reaction_reveal). "
+             "Canonical: reaction_reveal | story_card | silent_reveal | shared_watchlist | search_save. "
+             "shared_watchlist is web-only: the Android backend rejects it.",
+    )
     parser.add_argument("--count", type=int, default=1, help="Web backend: number of runs")
     parser.add_argument("--concurrency", type=int, default=1, help="Web backend: parallel runs")
     args = parser.parse_args()
@@ -192,7 +234,8 @@ def main():
         jobs = [(args.choreography, i) for i in range(args.count)]
         results, errors = [], []
         with ThreadPoolExecutor(max_workers=max(1, args.concurrency)) as ex:
-            futs = {ex.submit(run_one, name, i): (name, i) for name, i in jobs}
+            futs = {ex.submit(run_one, name, i, capture_type=args.capture_type): (name, i)
+                    for name, i in jobs}
             for fut in as_completed(futs):
                 name, i = futs[fut]
                 try:
@@ -203,7 +246,7 @@ def main():
         if errors:
             raise SystemExit(1)
         return
-    run(args.choreography)
+    run(args.choreography, args.capture_type)
 
 
 if __name__ == "__main__":

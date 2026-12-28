@@ -95,6 +95,15 @@ class StoryCardsTest(unittest.TestCase):
             self.assertTrue(all(os.path.exists(f["poster_url"]) for f in frames))
             self.assertEqual(frames[1]["title"], "02_alien")
 
+    def test_prefixed_cta_variant_is_detected(self):
+        with tempfile.TemporaryDirectory() as td:
+            for name in ("01_cover.png", "02_body_01.png", "03_cta.png"):
+                with open(os.path.join(td, name), "wb") as fh:
+                    fh.write(b"png")
+            frames = story_card_frames(td)
+            self.assertEqual([f["role"] for f in frames], ["cover", "body", "cta"])
+            self.assertEqual(frames[2]["variant"], "cta")
+
     def test_local_frames_skip_download(self):
         with tempfile.TemporaryDirectory() as td:
             self._make_cards(td)

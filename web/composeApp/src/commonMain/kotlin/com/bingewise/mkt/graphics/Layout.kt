@@ -203,9 +203,12 @@ data class FanPose(
     val cellH: Float
 )
 
-/** Fan layout mirrors FanPosters: overlapping rotated cards around center. */
+/** Fan layout mirrors FanPosters: overlapping rotated cards around center.
+ * Mobile caps the fan at 4 posters (`posters.take(4)`) before sizing; keep the
+ * same cap here or 8-15 item watchlists shrink every card vs mobile. */
 fun fanLayout(count: Int, gw: Float, gh: Float, topPad: Float): List<FanPose> {
-    val n = count.coerceAtLeast(1)
+    if (count <= 0) return emptyList()
+    val n = count.coerceAtMost(4)
     val stepFraction = 0.28f
     val bboxFactor = if (n == 1) 1f else 1.35f
     val maxW = gw / ((n - 1) * stepFraction + bboxFactor)
@@ -214,7 +217,7 @@ fun fanLayout(count: Int, gw: Float, gh: Float, topPad: Float): List<FanPose> {
     val step = cardWidth * stepFraction
     val maxAngle = when (n) { 1, 2 -> 8f; 3 -> 12f; else -> 16f }
     val cardHeight = cardWidth / POSTER_ASPECT
-    return List(count) { i ->
+    return List(n) { i ->
         val t = if (n == 1) 0.5f else i / (n - 1f)
         val angle = -maxAngle + t * 2f * maxAngle
         val xOff = (i - (n - 1) / 2f) * step

@@ -1,25 +1,43 @@
 """
-caption_generator.py — generate a TikTok/Reels caption via Gemini.
+caption_generator.py — generate a TikTok/Reels caption + on-screen hook.
 
-Uses niche-specific tone, hook type, hashtags, and few-shot examples
-so the output sounds like a fan, not a streaming service marketer.
+Provider chain (CAPTION_PROVIDER):
+  auto (default) -> Gemini if GEMINI_API_KEY -> OpenAI-compatible LLM if
+                    configured (LLM_API_KEY / local LLM_BASE_URL) -> local template
+  gemini         -> Gemini -> local template
+  openai         -> OpenAI-compatible LLM -> local template
+  template       -> deterministic local captions/hooks only (no network)
+
+Uses niche-specific tone, hook type, hashtags, and few-shot examples so the
+output sounds like a fan, not a streaming service marketer.
 
 Usage:
     caption_generator.generate("shonen_action")
-    python publish/caption_generator.py shonen_action
+    caption_generator.generate_hook("shonen_action")
+    python publish/caption_generator.py shonen_action --provider template
 """
 
 from __future__ import annotations
 
 import os
 import sys
+import re
+import json
+import hashlib
 import logging
+import urllib.request
+import urllib.error
 from typing import Optional
 
-import google.generativeai as genai
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
-from config import GEMINI_API_KEY
+from config import (
+    CAPTION_PROVIDER,
+    GEMINI_API_KEY,
+    LLM_API_KEY,
+    LLM_BASE_URL,
+    LLM_MODEL,
+    LLM_TIMEOUT_SECONDS,
+)
 
 log = logging.getLogger(__name__)
 # "-latest" alias rather than a pinned version - gemini-1.5-flash was retired by Google
@@ -418,7 +436,91 @@ SLUG_TO_STYLE: dict[str, str] = {
     "absurdist_mockumentary":  "drama_comedy",
     "musical_biopic":          "drama_comedy",
     "adult_animation":         "drama_comedy",
+    # Web lookbook slugs (bingewise-web onboarding v2 niches)
+    "anime_feed":              "anime_action",
+    "horror_feed":             "horror_elevated",
+    "romcom_feed":             "romance_modern",
+    "scifi_feed":              "sci_fi_fantasy",
+    "thriller_feed":           "thriller_crime",
+    # New web-native lookbook niches (adapted from legacy/curated)
+    "anime_romance_feed": "anime_atmospheric",
+    "anime_slice_of_life_feed": "anime_atmospheric",
+    "anime_comedy_feed": "anime_action",
+    "anime_horror_feed": "anime_atmospheric",
+    "anime_mecha_feed": "anime_action",
+    "anime_music_feed": "anime_atmospheric",
+    "anime_kids_feed": "kids_family",
+    "kdrama_romance_feed": "romance_modern",
+    "kdrama_thriller_feed": "horror_elevated",
+    "cdrama_wuxia_feed": "action_adventure",
+    "jdrama_slice_feed": "romance_modern",
+    "bollywood_masala_feed": "drama_comedy",
+    "telenovela_drama_feed": "romance_modern",
+    "nordic_noir_feed": "thriller_crime",
+    "british_crime_feed": "thriller_crime",
+    "japanese_cinema_feed": "drama_comedy",
+    "supernatural_horror_feed": "horror_elevated",
+    "zombie_survival_feed": "sci_fi_fantasy",
+    "slasher_horror_feed": "horror_cult",
+    "folk_horror_feed": "horror_elevated",
+    "crime_procedural_feed": "thriller_crime",
+    "courtroom_drama_feed": "thriller_crime",
+    "heist_thriller_feed": "thriller_crime",
+    "space_opera_feed": "anime_action",
+    "dystopian_scifi_feed": "sci_fi_fantasy",
+    "superhero_animation_feed": "action_adventure",
+    "urban_fantasy_feed": "sci_fi_fantasy",
+    "dark_fantasy_feed": "sci_fi_fantasy",
+    "portal_fantasy_feed": "anime_atmospheric",
+    "lgbtq_romance_feed": "romance_modern",
+    "black_romance_feed": "romance_modern",
+    "second_chance_romance_feed": "romance_modern",
+    "workplace_comedy_feed": "drama_comedy",
+    "standup_comedy_feed": "drama_comedy",
+    "sitcom_comfort_feed": "drama_comedy",
+    "family_drama_feed": "drama_comedy",
+    "medical_drama_feed": "drama_comedy",
+    "teen_drama_feed": "drama_comedy",
+    "bedtime_kids_feed": "kids_family",
+    "family_movie_night_feed": "kids_family",
+    "science_kids_feed": "kids_family",
+    "martial_arts_feed": "action_adventure",
+    "treasure_adventure_feed": "sci_fi_fantasy",
+    "sports_documentary_feed": "drama_comedy",
+    "motorsport_feed": "drama_comedy",
 }
+
+
+def _niche_context(slug: str, genre_prompt: Optional[str]) -> tuple:
+    """Resolve (genre_prompt, title_anchors) from mobile then web lookbooks.
+
+    Web lookbook slugs (anime_feed, horror_feed, ...) are not in the mobile
+    lookbook.yaml; fall back to the web loader so captions/hooks get the right
+    genre prompt and search-term anchors instead of generic defaults.
+    """
+    niche_genre_prompt = genre_prompt or slug.replace("_", " ").title()
+    title_anchors: list = []
+    errors = []
+    for loader_name in ("lookbook_loader", "web_lookbook_loader"):
+        try:
+            if loader_name == "lookbook_loader":
+                from video.choreography.lookbook_loader import get_choreography
+                chor = get_choreography(slug)
+            else:
+                from video.choreography.web_lookbook_loader import get_web_choreography
+                chor = get_web_choreography(slug)
+            niche_genre_prompt = chor.genre_prompt
+            title_anchors = [
+                (st.get("query") if isinstance(st, dict) else str(st))
+                for st in (chor.SEARCH_TERMS or [])
+                if (st.get("query") if isinstance(st, dict) else st)
+            ]
+            return niche_genre_prompt, title_anchors
+        except Exception as exc:
+            errors.append(str(exc))
+    log.warning("Could not load niche '%s' from lookbook (%s) — using defaults",
+                slug, "; ".join(errors))
+    return niche_genre_prompt, title_anchors
 
 
 # ---------------------------------------------------------------------------
@@ -532,47 +634,231 @@ def _build_hook_prompt(style: dict, genre_prompt: str, title_anchors: list) -> s
     )
 
 
+def _short_label(slug: str, genre_prompt: str) -> str:
+    """Compact human label for a niche, safe for templates/headlines."""
+    label = (genre_prompt or slug.replace("_", " ")).strip()
+    for cut in (",", ":", " - ", " with ", " about "):
+        label = label.split(cut)[0]
+    label = label.strip().strip(".")
+    if len(label) > 24:
+        label = label[:24].rsplit(" ", 1)[0]
+    return label or slug.replace("_", " ").title()
+
+
+def _stable_pick(slug: str, options: tuple) -> str:
+    digest = hashlib.md5(slug.encode("utf-8")).hexdigest()
+    return options[int(digest[:8], 16) % len(options)]
+
+
+def _hashtags_for(style: dict, slug: str, limit: int = 5) -> str:
+    """3 fixed style hashtags + extras mined from this style's examples."""
+    fixed = list(style.get("hashtags", []))[:3]
+    extras: list = []
+    for example in style.get("examples", []):
+        for tag in re.findall(r"#[A-Za-z0-9_]+", example or ""):
+            if tag not in fixed and tag not in extras:
+                extras.append(tag)
+    slug_tag = "#" + re.sub(r"[^a-z0-9]", "", slug.lower())
+    if len(fixed) + len(extras) < limit and slug_tag not in fixed + extras:
+        extras.append(slug_tag)
+    tags = (fixed + extras)[:limit]
+    while len(tags) < limit:
+        tags.append(slug_tag)
+    return " ".join(tags)
+
+
+def _template_caption(slug: str, style: dict, genre_prompt: str,
+                      title_anchors: list) -> str:
+    """Deterministic, on-voice caption used when no LLM provider is usable."""
+    label = _short_label(slug, genre_prompt)
+    lower_label = label.lower()
+    first = _stable_pick(slug, (
+        f"The {lower_label} feed is for people with very specific taste",
+        f"POV: your {lower_label} feed finally matches your watchlist",
+        f"Stop settling for random {lower_label} picks",
+    ))
+    if len(first) > 100:
+        first = first[:100].rsplit(" ", 1)[0]
+    second = (
+        f"BingeWise keeps this {lower_label} feed on theme instead of "
+        f"mixing in random trending titles."
+    )
+    cta = _stable_pick(slug, (
+        "Save this for your next watch night and drop your go-to below",
+        "Comment the title you rewatch every single time",
+        "Tag the friend who needs this feed tonight",
+    ))
+    body = f"{first}\n{second}\n{cta}"
+    if len(body) > 280:
+        body = body[:280].rsplit(" ", 1)[0].rstrip(" ,.;")
+    if len(body) < 150:
+        body += "\nIt stays on theme from the first scroll."
+    tags = _hashtags_for(style, slug)
+    caption = f"{body}\n\n{tags}"
+    log.info("Template caption: slug=%s label=%s", slug, label)
+    return caption
+
+
+def _template_hook(slug: str, style: dict, genre_prompt: str) -> str:
+    label = _short_label(slug, genre_prompt).lower()
+    hook = _stable_pick(slug, (
+        f"There's a whole {label} feed",
+        f"POV: you found the {label} feed",
+        f"A feed for {label} people",
+        f"The {label} feed exists",
+    ))
+    if len(hook) > 40:
+        hook = f"The {label} feed exists"[:40].rsplit(" ", 1)[0]
+    return hook
+
+
+def _is_local_llm_url(base_url: str) -> bool:
+    lowered = (base_url or "").lower()
+    return any(host in lowered for host in ("://localhost", "://127.0.0.1", "://0.0.0.0", "://[::1]"))
+
+
+def _provider_order() -> list:
+    """Provider chain, controlled by CAPTION_PROVIDER env/config."""
+    choice = (CAPTION_PROVIDER or "auto").strip().lower().replace("-", "_")
+    if choice in ("template", "local", "off", "none", "disable", "disabled"):
+        return ["template"]
+    if choice == "gemini":
+        return ["gemini", "template"]
+    if choice in ("openai", "llm", "openai_compatible", "groq", "ollama", "openrouter"):
+        return ["openai", "template"]
+    order = []
+    if GEMINI_API_KEY:
+        order.append("gemini")
+    if LLM_API_KEY or _is_local_llm_url(LLM_BASE_URL):
+        order.append("openai")
+    order.append("template")
+    return order
+
+
+def _gemini_generate(prompt: str) -> str:
+    if not GEMINI_API_KEY:
+        raise RuntimeError("GEMINI_API_KEY is not configured")
+    import google.generativeai as genai
+    genai.configure(api_key=GEMINI_API_KEY)
+    model = genai.GenerativeModel(_MODEL)
+    response = model.generate_content(prompt)
+    text = (getattr(response, "text", "") or "").strip()
+    if not text:
+        raise RuntimeError("Gemini returned an empty response")
+    return text
+
+
+def _openai_compatible_generate(prompt: str) -> str:
+    """Call any OpenAI-compatible /chat/completions endpoint (OpenAI, Groq,
+    OpenRouter, Ollama, llama.cpp, vLLM, LM Studio, ...)."""
+    if not LLM_BASE_URL:
+        raise RuntimeError("LLM_BASE_URL is not configured")
+    url = LLM_BASE_URL.rstrip("/") + "/chat/completions"
+    payload = {
+        "model": LLM_MODEL,
+        "messages": [
+            {"role": "system", "content": "You write short-form video captions and on-screen hooks. Return only the requested text."},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.8,
+    }
+    headers = {"Content-Type": "application/json"}
+    if LLM_API_KEY:
+        headers["Authorization"] = f"Bearer {LLM_API_KEY}"
+    req = urllib.request.Request(
+        url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=LLM_TIMEOUT_SECONDS) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            detail = exc.read().decode("utf-8", errors="replace")[:300]
+        except Exception:
+            pass
+        raise RuntimeError(f"LLM endpoint HTTP {exc.code}: {detail}") from exc
+    text = ""
+    try:
+        content = body["choices"][0]["message"]["content"]
+        if isinstance(content, list):
+            content = "".join(
+                part.get("text", "") for part in content if isinstance(part, dict)
+            )
+        text = (content or "").strip()
+    except (KeyError, IndexError, TypeError):
+        # Ollama native /api/chat shape.
+        try:
+            text = (body["message"]["content"] or "").strip()
+        except (KeyError, TypeError):
+            pass
+    if not text:
+        raise RuntimeError(f"LLM endpoint returned no text ({url})")
+    return text
+
+
+def _generate_text(prompt: str, slug: str, kind: str) -> tuple:
+    """Try each configured provider in order. Returns (text, provider).
+
+    Returns (None, "template") when every network provider failed or none is
+    configured; callers build the deterministic template fallback.
+    """
+    errors = []
+    for provider in _provider_order():
+        if provider == "template":
+            break
+        try:
+            if provider == "gemini":
+                text = _gemini_generate(prompt)
+            elif provider == "openai":
+                text = _openai_compatible_generate(prompt)
+            else:
+                continue
+            log.info("Generated %s via %s: slug=%s", kind, provider, slug)
+            return text, provider
+        except Exception as exc:
+            errors.append(f"{provider}: {exc}")
+            log.warning("%s generation via %s failed for '%s' (%s) — trying next provider",
+                        kind.title(), provider, slug, exc)
+    if errors:
+        log.warning("All LLM providers failed for '%s' (%s); using local template",
+                    slug, "; ".join(errors))
+    return None, "template"
+
+
 def generate_hook(slug: str, genre_prompt: Optional[str] = None) -> str:
     """
     Generate the short (~30-40 char) on-screen video hook burned into the first 3
     seconds of the clip. Must be called BEFORE niche_styler.build_edit_spec / the
     ffmpeg burn-in step, since it becomes part of the video pixels.
 
-    Falls back to a plain, non-templated default on any failure, since this runs
-    inside the unattended watcher pipeline and a bad hook shouldn't block publishing.
+    Uses the configured provider chain (Gemini -> OpenAI-compatible LLM -> local
+    template) since this runs inside the unattended watcher pipeline and a bad
+    hook or provider outage shouldn't block publishing.
     """
-    niche_genre_prompt = genre_prompt or slug.replace("_", " ").title()
-    title_anchors: list = []
-
-    try:
-        from video.choreography.lookbook_loader import get_choreography
-        chor = get_choreography(slug)
-        niche_genre_prompt = chor.genre_prompt
-        title_anchors = [st["query"] for st in (chor.SEARCH_TERMS or [])]
-    except Exception as exc:
-        log.warning("Could not load niche '%s' from lookbook for hook (%s) — using defaults", slug, exc)
+    niche_genre_prompt, title_anchors = _niche_context(slug, genre_prompt)
 
     style_key = SLUG_TO_STYLE.get(slug, "drama_comedy")
     style = CAPTION_STYLES[style_key]
     prompt = _build_hook_prompt(style, niche_genre_prompt, title_anchors)
 
-    try:
-        genai.configure(api_key=GEMINI_API_KEY)
-        model = genai.GenerativeModel(_MODEL)
-        response = model.generate_content(prompt)
-        hook = response.text.strip().strip('"').strip("'")
-
-        # Safety net: hard-truncate on a word boundary rather than let a too-long
-        # generation slip through and get cut off mid-word by the video frame.
-        if len(hook) > 42:
-            truncated = hook[:42].rsplit(" ", 1)[0]
-            hook = truncated if truncated else hook[:42]
-
-        log.info("Generated hook: slug=%s  style=%s  hook=%r", slug, style_key, hook)
+    text, provider = _generate_text(prompt, slug, "hook")
+    if text is None:
+        hook = _template_hook(slug, style, niche_genre_prompt)
+        log.info("Hook (template): slug=%s  style=%s  hook=%r", slug, style_key, hook)
         return hook
-    except Exception as exc:
-        log.error("Hook generation failed for '%s' (%s) — using fallback", slug, exc)
-        return f"Nobody talks about this {niche_genre_prompt} feed"
+
+    hook = text.splitlines()[0].strip().strip('"').strip("'")
+
+    # Safety net: hard-truncate on a word boundary rather than let a too-long
+    # generation slip through and get cut off mid-word by the video frame.
+    if len(hook) > 42:
+        truncated = hook[:42].rsplit(" ", 1)[0]
+        hook = truncated if truncated else hook[:42]
+
+    log.info("Generated hook via %s: slug=%s  style=%s  hook=%r",
+             provider, slug, style_key, hook)
+    return hook
 
 
 # ---------------------------------------------------------------------------
@@ -583,31 +869,23 @@ def generate(slug: str, genre_prompt: Optional[str] = None) -> str:
     """
     Generate a niche-specific TikTok/Reels caption.
 
-    Loads title anchors from lookbook search_terms when possible.
-    Falls back gracefully if the slug is unknown.
+    Loads title anchors from lookbook search_terms when possible. Uses the
+    configured provider chain (Gemini -> OpenAI-compatible LLM -> local template)
+    and never raises on quota/network failures.
     """
-    niche_genre_prompt = genre_prompt or slug.replace("_", " ").title()
-    title_anchors: list = []
-
-    try:
-        from video.choreography.lookbook_loader import get_choreography
-        chor = get_choreography(slug)
-        niche_genre_prompt = chor.genre_prompt
-        title_anchors = [st["query"] for st in (chor.SEARCH_TERMS or [])]
-    except Exception as exc:
-        log.warning("Could not load niche '%s' from lookbook (%s) — using defaults", slug, exc)
+    niche_genre_prompt, title_anchors = _niche_context(slug, genre_prompt)
 
     style_key = SLUG_TO_STYLE.get(slug, "drama_comedy")
     style = CAPTION_STYLES[style_key]
     prompt = _build_prompt(style, niche_genre_prompt, title_anchors)
 
-    genai.configure(api_key=GEMINI_API_KEY)
-    model = genai.GenerativeModel(_MODEL)
-
-    log.info("Generating caption: slug=%s  style=%s  anchors=%s", slug, style_key, title_anchors)
-    response = model.generate_content(prompt)
-    caption = response.text.strip()
-    log.info("Caption:\n%s", caption)
+    log.info("Generating caption: slug=%s  style=%s  anchors=%s",
+             slug, style_key, title_anchors)
+    text, provider = _generate_text(prompt, slug, "caption")
+    if text is None:
+        return _template_caption(slug, style, niche_genre_prompt, title_anchors)
+    caption = text.strip()
+    log.info("Caption (%s):\n%s", provider, caption)
     return caption
 
 
@@ -619,5 +897,10 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
     parser = argparse.ArgumentParser()
     parser.add_argument("slug", help='Niche slug, e.g. "shonen_action"')
+    parser.add_argument("--provider", choices=["auto", "gemini", "openai", "template"],
+                        help="Override CAPTION_PROVIDER for this run")
+    parser.add_argument("--hook", action="store_true", help="Print the on-screen hook instead")
     args = parser.parse_args()
-    print(generate(args.slug))
+    if args.provider:
+        CAPTION_PROVIDER = args.provider
+    print(generate_hook(args.slug) if args.hook else generate(args.slug))

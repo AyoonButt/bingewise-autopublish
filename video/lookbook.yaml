@@ -8,6 +8,11 @@
 #   settings         → human-readable shoot reference (operator notes)
 #   prefs            → machine-readable app settings (read by lookbook_loader)
 #   search_terms     → [{query, view}] — searched in-app; view = "post" | "trailer"
+#   moods            → optional welcome-screen mood tile ids (laugh | thrill |
+#                      cozy | mind | family | asia, max 3). The new mobile
+#                      welcome screen writes these into selectedGenres. When
+#                      omitted the loader derives them from genres_enable /
+#                      target_genre_ids so every niche still taps welcome tiles.
 #   posts_to_like    → the specific likes that train the model (reference for operator)
 #   trailers         → best trailers to let play during payoff scroll
 #
@@ -48,6 +53,7 @@ niches:
   - id: 1
     name: "Neon-Soaked Cyberpunk"
     slug: neon_cyberpunk
+    moods: ["mind", "thrill"]
     cluster: "Core Aesthetic & Genre"
     description: "Rain-slick megacities, chrome and neon, corporations bigger than governments."
     genre_prompt: "Neon-Soaked Cyberpunk"
@@ -82,6 +88,7 @@ niches:
   - id: 2
     name: "Cozy Autumn Witchcore"
     slug: cozy_witchcore
+    moods: ["cozy", "laugh"]
     cluster: "Core Aesthetic & Genre"
     description: "Candlelit kitchens, falling leaves, spellbooks passed down through generations."
     genre_prompt: "Cozy Autumn Witchcore"
@@ -116,6 +123,7 @@ niches:
   - id: 3
     name: "Gritty Tactical Military"
     slug: tactical_military
+    moods: ["thrill"]
     cluster: "Core Aesthetic & Genre"
     description: "Radio chatter, dust and diesel, operations that live or die on a two-second decision."
     genre_prompt: "Gritty Tactical Military"
@@ -150,6 +158,7 @@ niches:
   - id: 4
     name: "Dark Academia Gothic Mystery"
     slug: dark_academia
+    moods: ["thrill", "mind"]
     cluster: "Core Aesthetic & Genre"
     description: "Ivy-covered libraries, secret societies, a body found after midterms."
     genre_prompt: "Dark Academia Gothic Mystery"
@@ -184,6 +193,7 @@ niches:
   - id: 5
     name: "A24 Elevated Horror"
     slug: a24_horror
+    moods: ["thrill"]
     cluster: "Core Aesthetic & Genre"
     additional_subscriptions: ["Shudder"]
     description: "Dread that builds for ninety minutes and lands in one unbearable final shot."
@@ -219,6 +229,7 @@ niches:
   - id: 6
     name: "Y2K Rom-Com Nostalgia"
     slug: y2k_romcom
+    moods: ["laugh", "cozy"]
     cluster: "Core Aesthetic & Genre"
     description: "Flip phones, needle-drop soundtracks, a makeover montage that solves everything."
     genre_prompt: "Y2K Rom-Com Nostalgia"
@@ -253,6 +264,7 @@ niches:
   - id: 7
     name: "Giallo & Grindhouse Slasher Revival"
     slug: giallo_grindhouse
+    moods: ["thrill"]
     cluster: "Core Aesthetic & Genre"
     additional_subscriptions: ["Shudder"]
     description: "Saturated primary-color lighting, a killer's POV, a score that won't let you breathe."
@@ -288,6 +300,7 @@ niches:
   - id: 8
     name: "Epic High Fantasy & Sword-and-Sorcery"
     slug: epic_fantasy
+    moods: ["thrill"]
     cluster: "Core Aesthetic & Genre"
     description: "Kingdoms at war, dragons over the horizon, a map that takes three books to cross."
     genre_prompt: "Epic High Fantasy"
@@ -322,6 +335,7 @@ niches:
   - id: 9
     name: "Rain-Soaked Neo-Noir Detective"
     slug: neo_noir
+    moods: ["thrill"]
     cluster: "Core Aesthetic & Genre"
     description: "A city that never dries out, a case that was never really closed."
     genre_prompt: "Rain-Soaked Neo-Noir Detective"
@@ -356,6 +370,7 @@ niches:
   - id: 10
     name: "Slick Heist & Con-Artist Capers"
     slug: heist_capers
+    moods: ["thrill", "laugh"]
     cluster: "Core Aesthetic & Genre"
     description: "A plan explained in one clean montage, then broken apart to show how it really went."
     genre_prompt: "Slick Heist and Con-Artist Capers"
@@ -390,6 +405,7 @@ niches:
   - id: 11
     name: "Kaiju & Monster Mayhem"
     slug: kaiju_monster
+    moods: ["thrill", "mind"]
     cluster: "Core Aesthetic & Genre"
     additional_subscriptions: ["Crunchyroll"]
     description: "Scale for the sake of scale — a skyline as the punching bag."
@@ -425,6 +441,7 @@ niches:
   - id: 12
     name: "Mecha & Space Opera Sci-Fi"
     slug: mecha_space_opera
+    moods: ["mind", "thrill"]
     cluster: "Core Aesthetic & Genre"
     additional_subscriptions: ["Crunchyroll"]
     description: "Cockpit HUDs, fleet formations, a war that spans three star systems."
@@ -460,6 +477,7 @@ niches:
   - id: 13
     name: "Vampire Gothic Romance"
     slug: vampire_romance
+    moods: ["cozy", "thrill"]
     cluster: "Core Aesthetic & Genre"
     additional_subscriptions: ["Shudder"]
     description: "Candlelight, velvet, a centuries-old ache dressed up as desire."
@@ -495,6 +513,7 @@ niches:
   - id: 14
     name: "Post-Apocalyptic Survival Grit"
     slug: post_apocalyptic
+    moods: ["thrill", "mind"]
     cluster: "Core Aesthetic & Genre"
     description: "Ash on the windshield, a supply run that goes wrong, one working generator left in the world."
     genre_prompt: "Post-Apocalyptic Survival"
@@ -529,6 +548,7 @@ niches:
   - id: 15
     name: "Absurdist Mockumentary Cringe Comedy"
     slug: absurdist_mockumentary
+    moods: ["laugh"]
     cluster: "Core Aesthetic & Genre"
     description: "Talking-head confessionals, deadpan delivery, a silence that goes on one beat too long."
     genre_prompt: "Absurdist Mockumentary Comedy"
@@ -565,6 +585,7 @@ niches:
   - id: 16
     name: "Wholesome Family Animation Adventure"
     slug: wholesome_animation
+    moods: ["family"]
     cluster: "Family, Kids & Animation"
     description: "A heartfelt short film disguised as a feature, built for every age in the room."
     genre_prompt: "Wholesome Family Animation"
@@ -599,6 +620,7 @@ niches:
   - id: 17
     name: "Saturday Morning Cartoon Nostalgia"
     slug: saturday_cartoon
+    moods: ["family", "laugh"]
     cluster: "Family, Kids & Animation"
     description: "Bowl of cereal, remote in hand, a theme song you still know by heart."
     genre_prompt: "Saturday Morning Cartoon Nostalgia"
@@ -633,6 +655,7 @@ niches:
   - id: 18
     name: "Preschool Gentle Learning Shows"
     slug: preschool_learning
+    moods: ["family"]
     cluster: "Family, Kids & Animation"
     description: "Soft colors, simple lessons, nothing that will ever raise a small pulse."
     genre_prompt: "Preschool Gentle Learning"
@@ -667,6 +690,7 @@ niches:
   - id: 19
     name: "Kid-Friendly Fantasy Adventure"
     slug: kid_fantasy
+    moods: ["family"]
     cluster: "Family, Kids & Animation"
     description: "A wardrobe, a letter, a locker — the door to somewhere else is always ordinary."
     genre_prompt: "Kid-Friendly Fantasy Adventure"
@@ -701,6 +725,7 @@ niches:
   - id: 20
     name: "Stop-Motion Craft Animation"
     slug: stop_motion
+    moods: ["family"]
     cluster: "Family, Kids & Animation"
     description: "You can see the fingerprints in the clay, and that's the whole point."
     genre_prompt: "Stop-Motion Craft Animation"
@@ -735,6 +760,7 @@ niches:
   - id: 21
     name: "Adult Animated Satire"
     slug: adult_animation
+    moods: ["laugh"]
     cluster: "Family, Kids & Animation"
     description: "Cartoon logic used to say something the show couldn't say straight."
     genre_prompt: "Adult Animated Satire"
@@ -769,6 +795,7 @@ niches:
   - id: 22
     name: "Animated Musical Spectacle"
     slug: animated_musical
+    moods: ["family", "laugh"]
     cluster: "Family, Kids & Animation"
     description: "A number so big the whole plot pauses to let it happen."
     genre_prompt: "Animated Musical Spectacle"
@@ -803,6 +830,7 @@ niches:
   - id: 23
     name: "Superhero Team-Up Blockbuster"
     slug: superhero_blockbuster
+    moods: ["thrill"]
     cluster: "Family, Kids & Animation"
     description: "Every hero's storyline collides in one shot, right before everything explodes."
     genre_prompt: "Superhero Team-Up Blockbuster"
@@ -839,6 +867,7 @@ niches:
   - id: 24
     name: "Shonen Action Anime Power-Ups"
     slug: shonen_action
+    moods: ["asia"]
     cluster: "Anime"
     additional_subscriptions: ["Crunchyroll"]
     description: "The training arc pays off in one frame-perfect power-up."
@@ -874,6 +903,7 @@ niches:
   - id: 25
     name: "Studio Ghibli Slice-of-Life Wonder"
     slug: ghibli_slice_of_life
+    moods: ["asia", "cozy"]
     cluster: "Anime"
     additional_subscriptions: ["Crunchyroll"]
     description: "A quiet train ride, a floating castle, a world that doesn't need a villain."
@@ -909,6 +939,7 @@ niches:
   - id: 26
     name: "Isekai Fantasy Anime Escapism"
     slug: isekai_fantasy
+    moods: ["asia"]
     cluster: "Anime"
     additional_subscriptions: ["Crunchyroll"]
     description: "Hit by a truck, wake up in another world, level-up screen included."
@@ -944,6 +975,7 @@ niches:
   - id: 27
     name: "Sports Anime Underdog Grit"
     slug: sports_anime
+    moods: ["asia"]
     cluster: "Anime"
     additional_subscriptions: ["Crunchyroll"]
     description: "One more rally, one more set, animated like it's the last play of your life."
@@ -979,6 +1011,7 @@ niches:
   - id: 28
     name: "Dark Seinen Psychological Anime"
     slug: dark_seinen
+    moods: ["asia", "thrill"]
     cluster: "Anime"
     additional_subscriptions: ["Crunchyroll"]
     description: "A quiet conversation that's actually a chess match for someone's life."
@@ -1016,6 +1049,7 @@ niches:
   - id: 29
     name: "Enemies-to-Lovers Slow Burn"
     slug: enemies_to_lovers
+    moods: ["cozy", "laugh"]
     cluster: "Romance"
     description: "They can't stand each other, until the exact moment they can't stand apart."
     genre_prompt: "Enemies-to-Lovers Slow Burn Romance"
@@ -1050,6 +1084,7 @@ niches:
   - id: 30
     name: "K-Drama Style Melodrama Romance"
     slug: kdrama_melodrama
+    moods: ["asia", "cozy"]
     cluster: "Romance"
     additional_subscriptions: ["Viki"]
     description: "A rain-soaked reunion, a flashback reveal, a score that swells right on cue."
@@ -1085,6 +1120,7 @@ niches:
   - id: 31
     name: "Modern Rom-Com Banter"
     slug: modern_romcom
+    moods: ["laugh", "cozy"]
     cluster: "Romance"
     description: "Two people who talk fast falling for each other faster."
     genre_prompt: "Modern Rom-Com Banter"
@@ -1119,6 +1155,7 @@ niches:
   - id: 32
     name: "Tragic Doomed Romance Epics"
     slug: tragic_romance
+    moods: ["cozy"]
     cluster: "Romance"
     description: "You know how it ends from the first frame, and it still ruins you."
     genre_prompt: "Tragic Doomed Romance Epic"
@@ -1153,6 +1190,7 @@ niches:
   - id: 33
     name: "Regency & Period Slow-Burn Romance"
     slug: regency_romance
+    moods: ["cozy"]
     cluster: "Romance"
     description: "A hand almost touching another hand is the entire love scene."
     genre_prompt: "Regency Period Romance"
@@ -1189,6 +1227,7 @@ niches:
   - id: 34
     name: "True Crime Docudrama"
     slug: true_crime
+    moods: ["thrill"]
     cluster: "Genre Deep-Cuts"
     description: "Archival footage, a re-enactment, a case file that never fully closed."
     genre_prompt: "True Crime Docudrama"
@@ -1223,6 +1262,7 @@ niches:
   - id: 35
     name: "Courtroom Legal Drama"
     slug: legal_drama
+    moods: ["thrill"]
     cluster: "Genre Deep-Cuts"
     description: "Objection. Sustained. The whole case turns on the next sentence."
     genre_prompt: "Courtroom Legal Drama"
@@ -1257,6 +1297,7 @@ niches:
   - id: 36
     name: "Sports Underdog Triumph"
     slug: sports_underdog
+    moods: ["cozy"]
     cluster: "Genre Deep-Cuts"
     description: "Down by two, no time left, and you're standing up in your living room."
     genre_prompt: "Sports Underdog Triumph"
@@ -1291,6 +1332,7 @@ niches:
   - id: 37
     name: "Road Trip Coming-of-Age"
     slug: road_trip_coming_of_age
+    moods: ["cozy", "laugh"]
     cluster: "Genre Deep-Cuts"
     description: "A broken-down van, a mismatched family, a destination that stops mattering by the third act."
     genre_prompt: "Road Trip Coming-of-Age"
@@ -1325,6 +1367,7 @@ niches:
   - id: 38
     name: "Musical Biopic Spectacle"
     slug: musical_biopic
+    moods: ["cozy"]
     cluster: "Genre Deep-Cuts"
     description: "The concert scene the whole film has been building to, played almost in full."
     genre_prompt: "Musical Biopic Spectacle"
@@ -1359,6 +1402,7 @@ niches:
   - id: 39
     name: "Western Frontier Grit"
     slug: western_grit
+    moods: ["thrill"]
     cluster: "Genre Deep-Cuts"
     description: "Dust, silence, and a standoff that takes four minutes to actually happen."
     genre_prompt: "Western Frontier Grit"
@@ -1393,6 +1437,7 @@ niches:
   - id: 40
     name: "Samurai & Wuxia Martial Arts"
     slug: samurai_wuxia
+    moods: ["thrill"]
     cluster: "Genre Deep-Cuts"
     description: "Wire-work and steel, choreographed like a duet."
     genre_prompt: "Samurai and Wuxia Martial Arts"
@@ -1427,6 +1472,7 @@ niches:
   - id: 41
     name: "Spy Espionage Globe-Trotting"
     slug: spy_espionage
+    moods: ["thrill"]
     cluster: "Genre Deep-Cuts"
     description: "A gadget briefing, a rooftop chase, a passport with a name that isn't real."
     genre_prompt: "Spy Espionage Globe-Trotting"
@@ -1461,6 +1507,7 @@ niches:
   - id: 42
     name: "Body-Horror Unease"
     slug: body_horror
+    moods: ["thrill", "mind"]
     cluster: "Genre Deep-Cuts"
     additional_subscriptions: ["Shudder"]
     description: "The moment the human body stops behaving like one."
@@ -1496,6 +1543,7 @@ niches:
   - id: 43
     name: "Found-Footage Horror"
     slug: found_footage
+    moods: ["thrill"]
     cluster: "Genre Deep-Cuts"
     additional_subscriptions: ["Shudder"]
     description: "The camera keeps rolling long after it should have been dropped."
@@ -1531,6 +1579,7 @@ niches:
   - id: 44
     name: "Psychological Mind-Bender Thriller"
     slug: psychological_thriller
+    moods: ["thrill", "mind"]
     cluster: "Genre Deep-Cuts"
     description: "The floor folds up into the ceiling and somehow that's the least confusing part."
     genre_prompt: "Psychological Mind-Bender Thriller"
@@ -1565,6 +1614,7 @@ niches:
   - id: 45
     name: "Political Conspiracy Thriller"
     slug: political_conspiracy
+    moods: ["thrill", "mind"]
     cluster: "Genre Deep-Cuts"
     description: "A parking garage, an anonymous source, a story that could bring down the whole building."
     genre_prompt: "Political Conspiracy Thriller"
@@ -1599,6 +1649,7 @@ niches:
   - id: 46
     name: "Survival Nature Disaster"
     slug: survival_disaster
+    moods: ["thrill"]
     cluster: "Genre Deep-Cuts"
     description: "The wilderness doesn't hate you — it just isn't paying attention."
     genre_prompt: "Survival Nature Disaster"
@@ -1633,6 +1684,7 @@ niches:
   - id: 47
     name: "Time-Loop Sci-Fi Puzzle"
     slug: time_loop_scifi
+    moods: ["mind"]
     cluster: "Genre Deep-Cuts"
     description: "Same day, same alarm clock, a completely different plan this time."
     genre_prompt: "Time-Loop Sci-Fi Puzzle"
@@ -1667,6 +1719,7 @@ niches:
   - id: 48
     name: "Alien First-Contact Sci-Fi"
     slug: alien_first_contact
+    moods: ["mind"]
     cluster: "Genre Deep-Cuts"
     description: "The ship hovers, the language doesn't translate, and nobody wants to fire first."
     genre_prompt: "Alien First-Contact Sci-Fi"
@@ -1701,6 +1754,7 @@ niches:
   - id: 49
     name: "Prestige Limited-Series Drama"
     slug: prestige_limited
+    moods: ["cozy", "thrill"]
     cluster: "Genre Deep-Cuts"
     description: "Eight episodes, one closed case, awards-season cinematography throughout."
     genre_prompt: "Prestige Limited-Series Drama"
@@ -1735,6 +1789,7 @@ niches:
   - id: 50
     name: "Buddy-Cop Action Comedy"
     slug: buddy_cop
+    moods: ["laugh", "thrill"]
     cluster: "Genre Deep-Cuts"
     description: "Two partners who hate the assignment and each other, in that order."
     genre_prompt: "Buddy-Cop Action Comedy"

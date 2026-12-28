@@ -5,6 +5,7 @@
 # Video directories — never commit recordings
 incoming_videos/
 processed_videos/
+web_recordings/
 logs/
 
 # Marketing engine runtime state (run queue, story-card exports, plans)

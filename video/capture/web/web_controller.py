@@ -30,6 +30,115 @@ from config import (
 
 log = logging.getLogger(__name__)
 
+# Visible touch/tap ripple so recorded demos show cause and effect (research:
+# show the tap; interface changing by itself reads as fake/confusing).
+_TAP_INDICATOR_SCRIPT = """
+(() => {
+  if (window.__bwTapIndicatorInstalled) return;
+  window.__bwTapIndicatorInstalled = true;
+  const show = (x, y) => {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;'
+      + 'left:' + x + 'px;top:' + y + 'px;width:38px;height:38px;'
+      + 'margin:-19px 0 0 -19px;border-radius:9999px;'
+      + 'background:rgba(255,255,255,0.35);border:2px solid rgba(255,255,255,0.9);'
+      + 'box-shadow:0 0 0 6px rgba(255,255,255,0.18);'
+      + 'transition:transform 260ms ease-out,opacity 260ms ease-out;';
+    document.documentElement.appendChild(el);
+    requestAnimationFrame(() => { el.style.transform = 'scale(1.35)'; el.style.opacity = '0'; });
+    setTimeout(() => el.remove(), 320);
+  };
+  window.addEventListener('pointerdown', (e) => show(e.clientX, e.clientY), true);
+  window.addEventListener('mousedown', (e) => {
+    if (!window.PointerEvent) show(e.clientX, e.clientY);
+  }, true);
+})();
+"""
+
+# Suppress cookie consent, guest, and "Get the BingeWise app" banners before
+# first paint (localStorage persisted state), plus a defensive DOM dismissal
+# sweep if a banner still renders before hydration finishes.
+_BANNER_SUPPRESSION_SCRIPT = """
+(() => {
+  const values = {
+    'bw-consent': JSON.stringify({state: {adConsent: true, analyticsConsent: false}, version: 0}),
+    'bw-mobile-app-banner-dismissed': '1',
+    'bw-guest-banner-dismissed': '1',
+    'bw-guest-resume-banner-dismissed': '1'
+  };
+  const apply = () => {
+    try {
+      for (const [k, v] of Object.entries(values)) {
+        if (localStorage.getItem(k) !== v) localStorage.setItem(k, v);
+      }
+    } catch (e) {}
+  };
+  const sweep = () => {
+    try {
+      document.querySelectorAll('button').forEach((b) => {
+        if (!b || b.offsetParent === null) return;
+        const text = (b.textContent || '').trim();
+        if (text === 'Accept essential only' || text === 'Not now') {
+          b.click();
+          return;
+        }
+        if ((b.getAttribute('aria-label') || '') === 'Dismiss') {
+          const box = b.closest('div.fixed') || b.parentElement;
+          const txt = (box && box.textContent) || '';
+          if (/Get the BingeWise app|browsing as a guest|Finish setup/.test(txt)) b.click();
+        }
+      });
+    } catch (e) {}
+  };
+  apply();
+  const start = () => {
+    apply();
+    let n = 0;
+    const t = setInterval(() => {
+      apply();
+      sweep();
+      if (++n > 15) clearInterval(t);
+    }, 400);
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, {once: true});
+  } else {
+    start();
+  }
+  window.addEventListener('pageshow', apply);
+})();
+"""
+
+
+_NO_TEXT_SELECTION_SCRIPT = """
+(() => {
+  // Touch-like swipe gestures are mouse drags under Playwright; without this
+  // the browser paints blue text-selection highlights on the watchlist page.
+  const apply = () => {
+    try {
+      if (!document.getElementById('bw-no-select-style')) {
+        const style = document.createElement('style');
+        style.id = 'bw-no-select-style';
+        style.textContent = 'html, body, body * {-webkit-user-select: none !important;'
+          + ' user-select: none !important; -webkit-touch-callout: none !important;}'
+          + ' input, textarea, [contenteditable="true"] {-webkit-user-select: text !important;'
+          + ' user-select: text !important;}';
+        (document.head || document.documentElement).appendChild(style);
+      }
+    } catch (e) {}
+  };
+  apply();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', apply, {once: true});
+  }
+  document.addEventListener('selectstart', (e) => {
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    e.preventDefault();
+  }, true);
+})();
+"""
+
 
 class WebController:
     def __init__(self, run_id: str = ""):
@@ -41,14 +150,21 @@ class WebController:
         self.page = None
         self._video_path: Optional[str] = None
         self._start_time: Optional[float] = None
+        self.tap_indicator_enabled: bool = False
+        self.banner_suppression_enabled: bool = False
+        self.text_selection_suppressed: bool = False
 
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
 
-    def start(self, record: bool = True):
+    def start(self, record: bool = True, pw=None):
         os.makedirs(WEB_RECORDINGS_DIR, exist_ok=True)
-        self._pw = sync_playwright().start()
+        # An existing sync_playwright() driver can be shared across controllers
+        # (dual-context capture): Playwright's sync API allows only one driver
+        # per thread, so a second start() with its own driver fails.
+        self._owns_pw = pw is None
+        self._pw = pw if pw is not None else sync_playwright().start()
         self._browser = self._pw.chromium.launch(headless=WEB_HEADLESS)
         context_kwargs = {
             "viewport": {"width": WEB_VIEWPORT_WIDTH, "height": WEB_VIEWPORT_HEIGHT},
@@ -67,6 +183,21 @@ class WebController:
         self._context = self._browser.new_context(**context_kwargs)
         self._context.set_default_navigation_timeout(WEB_NAV_TIMEOUT_MS)
         self._context.set_default_timeout(WEB_ACTION_TIMEOUT_MS)
+        try:
+            self._context.add_init_script(_TAP_INDICATOR_SCRIPT)
+            self.tap_indicator_enabled = True
+        except Exception as e:
+            log.warning("Could not install tap indicator script: %s", e)
+        try:
+            self._context.add_init_script(_BANNER_SUPPRESSION_SCRIPT)
+            self.banner_suppression_enabled = True
+        except Exception as e:
+            log.warning("Could not install banner suppression script: %s", e)
+        try:
+            self._context.add_init_script(_NO_TEXT_SELECTION_SCRIPT)
+            self.text_selection_suppressed = True
+        except Exception as e:
+            log.warning("Could not install no-text-selection script: %s", e)
         self.page = self._context.new_page()
         self._start_time = time.time()
         log.info("Web session started (run_id=%s)", self.run_id)
@@ -103,7 +234,7 @@ class WebController:
                 if self._browser:
                     self._browser.close()
             finally:
-                if self._pw:
+                if getattr(self, "_owns_pw", True) and self._pw:
                     self._pw.stop()
         log.info("Web session closed (run_id=%s, video=%s)", self.run_id, self._video_path)
 
@@ -122,7 +253,16 @@ class WebController:
     def goto(self, path: str, wait_until: str = "domcontentloaded"):
         url = path if path.startswith("http") else f"{self.base_url}{path}"
         log.info("goto %s", url)
-        self.page.goto(url, wait_until=wait_until)
+        try:
+            self.page.goto(url, wait_until=wait_until)
+        except PWTimeoutError:
+            # Transient backend latency shouldn't kill a whole capture:
+            # the navigation often completes despite the timeout.
+            log.warning("goto timed out (%s), retrying with commit", url)
+            try:
+                self.page.goto(url, wait_until="commit")
+            except Exception:
+                pass  # page may still be usable; steps poll/wait downstream
         return self
 
     def wait_for_url_contains(self, fragment: str, timeout: int = WEB_NAV_TIMEOUT_MS):
@@ -130,6 +270,37 @@ class WebController:
 
     def wait_for_text(self, text: str, timeout: int = WEB_ACTION_TIMEOUT_MS):
         self.page.get_by_text(text, exact=False).first.wait_for(timeout=timeout)
+
+    def wait_for_youtube_playing(
+        self, timeout_s: float = 25.0, exclude_key: Optional[str] = None
+    ) -> Optional[str]:
+        """Wait until the pooled YouTube trailer player is actually PLAYING a
+        new video (and its clock has advanced), so recordings start/scroll
+        only on a rendered trailer instead of a black loading iframe.
+
+        Reads DOM telemetry published by youtube-player-pool.ts on its sticky
+        host element. Returns the playing video key, or None on timeout.
+        """
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            try:
+                loc = self.page.locator(
+                    '[data-bw-player][data-bw-player-state="playing"]')
+                if loc.count() > 0:
+                    host = loc.first
+                    key = host.get_attribute("data-bw-player-key")
+                    if key and key != exclude_key:
+                        raw_time = host.get_attribute("data-bw-player-time")
+                        try:
+                            current = float(raw_time) if raw_time is not None else 0.0
+                        except (TypeError, ValueError):
+                            current = 0.0
+                        if current >= 0.05:
+                            return key
+            except Exception:
+                pass
+            time.sleep(0.15)
+        return None
 
     def wait(self, seconds: float):
         time.sleep(seconds)
@@ -204,27 +375,70 @@ class WebController:
         self.page.mouse.wheel(0, -pixels)
         return self
 
+    def _clear_text_selection(self):
+        try:
+            self.page.evaluate("() => { try { window.getSelection()?.removeAllRanges(); } catch (e) {} }")
+        except Exception:
+            pass
+
+    def _drag(self, y1: int, y2: int, steps: int = 20):
+        vp = self.page.viewport_size or {"width": WEB_VIEWPORT_WIDTH, "height": WEB_VIEWPORT_HEIGHT}
+        x = vp["width"] // 2
+        self.page.mouse.move(x, y1)
+        self.page.mouse.down()
+        self.page.mouse.move(x, y2, steps=steps)
+        self.page.mouse.up()
+        self._clear_text_selection()
+
     def swipe_up(self):
         # touch-like swipe for mobile feeds
         vp = self.page.viewport_size or {"width": WEB_VIEWPORT_WIDTH, "height": WEB_VIEWPORT_HEIGHT}
-        x = vp["width"] // 2
-        y1 = int(vp["height"] * 0.75)
-        y2 = int(vp["height"] * 0.25)
-        self.page.mouse.move(x, y1)
-        self.page.mouse.down()
-        self.page.mouse.move(x, y2, steps=20)
-        self.page.mouse.up()
+        self._drag(int(vp["height"] * 0.75), int(vp["height"] * 0.25))
         return self
+
+    def scroll_reels_down(self) -> bool:
+        """Scroll a CSS overflow-y snap/reels container down by one card.
+
+        Mouse-drag swipes do NOT scroll overflow containers in desktop
+        Chromium (the feed uses `overflow-y-scroll snap-y snap-mandatory`), so
+        drive `scrollBy` on the container directly; fall back to a wheel event.
+        """
+        try:
+            for selector in (
+                'div.overflow-y-scroll.snap-y',
+                'div.snap-y.overflow-y-scroll',
+                'div[class*="snap-y"][class*="overflow-y-scroll"]',
+            ):
+                loc = self.page.locator(selector)
+                if loc.count() > 0:
+                    loc.first.evaluate(
+                        "el => el.scrollBy({top: Math.max(1, Math.round(el.clientHeight * 0.92)), "
+                        "behavior: 'smooth'})"
+                    )
+                    return True
+        except Exception as e:
+            log.debug("scroll_reels_down container scroll failed: %s", e)
+        try:
+            vp = self.page.viewport_size or {"width": WEB_VIEWPORT_WIDTH, "height": WEB_VIEWPORT_HEIGHT}
+            self.page.mouse.move(vp["width"] // 2, int(vp["height"] * 0.55))
+            self.page.mouse.wheel(0, 700)
+            return True
+        except Exception as e:
+            log.debug("scroll_reels_down wheel failed: %s", e)
+            return False
 
     def swipe_down(self):
         vp = self.page.viewport_size or {"width": WEB_VIEWPORT_WIDTH, "height": WEB_VIEWPORT_HEIGHT}
-        x = vp["width"] // 2
-        y1 = int(vp["height"] * 0.25)
-        y2 = int(vp["height"] * 0.75)
-        self.page.mouse.move(x, y1)
-        self.page.mouse.down()
-        self.page.mouse.move(x, y2, steps=20)
-        self.page.mouse.up()
+        self._drag(int(vp["height"] * 0.25), int(vp["height"] * 0.75))
+        return self
+
+    def pull_to_refresh(self, distance: int = 180):
+        """Drag down from the top edge to trigger the app's PullToRefresh hook
+        (which calls the fresh client API and bypasses the 60s SSR cache)."""
+        vp = self.page.viewport_size or {"width": WEB_VIEWPORT_WIDTH, "height": WEB_VIEWPORT_HEIGHT}
+        y1 = int(vp["height"] * 0.12)
+        y2 = min(int(vp["height"]) - 8, y1 + max(150, int(distance)))
+        self._drag(y1, y2, steps=14)
         return self
 
     def exists_text(self, text: str, timeout: int = 1000) -> bool:

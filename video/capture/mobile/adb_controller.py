@@ -118,6 +118,21 @@ class ADBController:
         """Delete a file from device storage."""
         self._shell("rm", "-f", remote_path)
 
+    def pull_dir(self, remote_dir, local_dir):
+        """Pull a whole device directory into local_dir. Returns local_dir."""
+        os.makedirs(local_dir, exist_ok=True)
+        self._adb("pull", remote_dir, local_dir)
+        return local_dir
+
+    def clear_dir(self, remote_dir):
+        """Remove a device directory (and its contents) so a run starts clean."""
+        self._shell("rm", "-rf", remote_dir)
+
+    def open_url(self, url, delay=2.0):
+        """Open a deep link / URL via an ACTION_VIEW intent."""
+        self._shell("am", "start", "-a", "android.intent.action.VIEW", "-d", url)
+        time.sleep(delay)
+
     # ------------------------------------------------------------------
     # Input — taps and swipes
     # ------------------------------------------------------------------

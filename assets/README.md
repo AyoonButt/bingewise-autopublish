@@ -32,6 +32,18 @@ approach as the hook b-roll stock footage):
 - `beat_drop.mp3` — the "reveal" hit synced to the feed becoming visible.
 - `chime.mp3` — closing sound for the end card.
 
+## music/
+
+Curated production music beds: Scott Buckley (CC BY 4.0, cinematic / hybrid
+orchestral / ambient / jazz / romantic) plus the original Kevin MacLeod beds
+(marked legacy, still used by older `get_style` flows). See `CREDITS.md` for
+required attributions. `track_manifest.json` describes each track for
+`video/edit/music_selector.py`: BPM, energy, valence, start offset and tag
+affinities. The story_card Reels pipeline chooses music per watchlist/list
+(not just per niche slug), beats-syncs card holds and loudness-normalizes the
+audio. Drop a new MP3 in this folder and add a manifest entry (missing entries
+get a filename-derived fallback) to make it selectable.
+
 ## hooks/
 
 Not manually populated — output of `mockup/capture_hooks.py`, one

@@ -6,6 +6,7 @@ class AnimeFeedChoreography(Choreography):
     name             = "anime_feed"
     genre_prompt     = "Anime"
     TARGET_GENRE_IDS = {16, 28, 12}   # TMDB: Animation, Action, Adventure
+    MOODS = ["asia"]                  # Welcome: Anime & Asian drama (virtual genres)
 
     # Exact chip labels from GenrePreferencesScreen FlowRow
     GENRES_TO_ENABLE  = ["Animation", "Action", "Adventure"]

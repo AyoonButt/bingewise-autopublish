@@ -34,6 +34,20 @@ R2_PUBLIC_BASE = os.getenv("R2_PUBLIC_BASE", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 TMDB_API_KEY   = os.getenv("TMDB_API_KEY", "")
 
+# Caption/hook generation provider chain:
+#   auto    -> Gemini (if key) -> OpenAI-compatible LLM (if configured) -> local template
+#   gemini  -> Gemini -> template fallback
+#   openai  -> OpenAI-compatible LLM -> template fallback
+#   template-> deterministic local captions/hooks only (no network)
+CAPTION_PROVIDER = os.getenv("CAPTION_PROVIDER", "auto").strip().lower()
+# OpenAI-compatible endpoint: OpenAI, Groq, OpenRouter, Ollama, llama.cpp, etc.
+LLM_API_KEY = os.getenv("LLM_API_KEY", os.getenv("OPENAI_API_KEY", ""))
+LLM_BASE_URL = os.getenv(
+    "LLM_BASE_URL", os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+).rstrip("/")
+LLM_MODEL = os.getenv("LLM_MODEL", os.getenv("OPENAI_MODEL", "gpt-4o-mini"))
+LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "30"))
+
 # -------------------------------------------------------------------
 # Marketing Studio pipeline (marketing/) — Lemmy + TMDB watchlist
 # sourcing -> PostFormat run plans -> slideshow Reel -> R2/IG/TikTok.
@@ -49,7 +63,26 @@ MARKETING_SLIDESHOW_SECONDS_PER_FRAME = float(os.getenv("MARKETING_SLIDESHOW_SEC
 # Instagram immediately -- the engine/queue decides when they go out.
 MARKETING_QUEUE_DIR = os.getenv("MARKETING_QUEUE_DIR", "./marketing_out/queue")
 MARKETING_STORY_CARDS_DIR = os.getenv("MARKETING_STORY_CARDS_DIR", "./marketing_out/story_cards")
+
+# Evaluation: reaction_reveal edit variant. react_to_reveal = research-backed
+# best variant (hook -> 2 Vibe like taps -> Recommended reveal -> feed excerpt);
+# full = hook -> mood pick -> Vibe -> reveal -> feed -> explore control.
+# TYPE1_EDIT_VARIANT kept as legacy env alias.
+REACTION_REVEAL_EDIT_VARIANT = os.getenv(
+    "REACTION_REVEAL_EDIT_VARIANT",
+    os.getenv("TYPE1_EDIT_VARIANT", "react_to_reveal"),
+).strip().lower()
+TYPE1_EDIT_VARIANT = REACTION_REVEAL_EDIT_VARIANT
+
+# Per-run video evaluation reports + aggregate feedback (video/evaluate.py).
+EVALUATIONS_DIR = os.getenv("EVALUATIONS_DIR", "./logs/evaluations")
+EVAL_FEED_MATCH_THRESHOLD = float(os.getenv("EVAL_FEED_MATCH_THRESHOLD", "0.4"))
+EVAL_STRICT = os.getenv("EVAL_STRICT", "0").strip().lower() in {"1", "true", "yes", "on"}
 ENGINE_QUEUE_ONLY = os.getenv("ENGINE_QUEUE_ONLY", "0").strip().lower() in {"1", "true", "yes", "on"}
+# VALIDATE_ONLY=1: render + evaluate locally, then skip R2 upload, caption,
+# queueing and publishing; marker snapshot is kept under logs/validation_markers
+# and the raw/processed media is deleted (local QA without R2/storage cost).
+VALIDATE_ONLY = os.getenv("VALIDATE_ONLY", "0").strip().lower() in {"1", "true", "yes", "on"}
 
 META_ACCESS_TOKEN = os.getenv("META_ACCESS_TOKEN", "")
 META_IG_USER_ID   = os.getenv("META_IG_USER_ID", "")

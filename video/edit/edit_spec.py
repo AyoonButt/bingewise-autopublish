@@ -9,6 +9,14 @@ class Segment:
     end: float
     speed: float = 1.0
     source: int = 0   # index into produce()'s extra_inputs list, 0 = the main input_path
+    # Dual/split-screen segments (Format B shared_watchlist): show a second
+    # source simultaneously beside the main source for the same output window.
+    # layout="split" = full-height side-by-side panels; layout="phones" = two
+    # phone mockups (two_phone_hook frame) for the Format B two-phone opener.
+    layout: str = "single"        # "single" | "split" | "phones"
+    pair_source: Optional[int] = None
+    pair_start: Optional[float] = None
+    pair_end: Optional[float] = None
 
 
 @dataclass
@@ -85,3 +93,7 @@ class EditSpec:
     audio_cues: list = field(default_factory=list)   # list[AudioCue]
     end_card: Optional[EndCard] = None
     image_overlays: list = field(default_factory=list)   # list[ImageOverlay] — story cards
+    # Optional backdrop (e.g. the generated story-card cover) blurred behind the
+    # two-phone hook template (Segment.layout == "phones").
+    hook_backdrop_path: Optional[str] = None
+    edit_variant: Optional[str] = None   # e.g. react_to_reveal / full

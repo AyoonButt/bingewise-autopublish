@@ -1,0 +1,22 @@
+{
+  "hook_version": 1,
+  "hook_style": "phone_trailer",
+  "hook_title": "Demon Slayer: Kimetsu no Yaiba Infinity Castle",
+  "title": "Demon Slayer: Kimetsu no Yaiba Infinity Castle",
+  "query": "Demon Slayer",
+  "slug": "anime_feed",
+  "tmdb_id": 1311031,
+  "media_type": "movie",
+  "youtube_key": "VCC958XvXpA",
+  "youtube_name": "Official Trailer Dub",
+  "youtube_type": "Trailer",
+  "start": 41,
+  "start_auto_middle": true,
+  "trailer_duration": 91.0,
+  "duration": 2.0,
+  "file": "/Users/ayoon/Documents/bingewise-autopublish/assets/hooks/anime_feed/1311031/phone_trailer.mp4",
+  "candidates_failed": [
+    "seX6WMONCkU"
+  ],
+  "generated_at": "2026-12-26T04:06:47Z"
+}

@@ -2,6 +2,7 @@ package com.bingewise.mkt.graphics
 
 import org.jetbrains.skia.Font
 import org.jetbrains.skia.FontWeight
+import org.jetbrains.skia.Path
 import org.jetbrains.skia.Rect
 
 /**
@@ -63,10 +64,40 @@ internal fun CardPainter.renderCtaFrame(
     val ctaY = centerY + sy(40f)
     textCentered(textToDraw, cx, ctaY, ctaFont, fill(withAlpha(0xFFFFFFFF.toInt(), 0.9f)))
 
-    // Website URL
-    val urlFont = font(fz(24f), weight = FontWeight.NORMAL)
-    val urlY = ctaY + lineHeight(ctaFont) + sy(16f)
-    textCentered("bingewise.net", cx, urlY, urlFont, fill(withAlpha(0xFFFFFFFF.toInt(), 0.6f)))
+    // Website URL — high-contrast pill/button with accent arrow badge.
+    val urlText = "bingewise.net"
+    val urlFont = font(fz(54f), weight = FontWeight.BOLD)
+    val urlTw = textWidth(urlFont, urlText)
+    val iconD = sx(54f)
+    val iconGap = sx(20f)
+    val urlPadX = sx(44f)
+    val pillH = sy(118f)
+    val pillW = (urlTw + iconD + iconGap + urlPadX * 2f).coerceAtMost(maxW)
+    val pillX = cx - pillW / 2f
+    val pillY = ctaY + lineHeight(ctaFont) + sy(22f)
+    rrect(pillX, pillY, pillW, pillH, pillH / 2f, fill(0xFFFFFFFF.toInt()))
+    strokeRRect(
+        pillX, pillY, pillW, pillH, pillH / 2f,
+        stroke(mixColor(input.accent, 0xFFFFFFFF.toInt(), 0.55f), sx(3f))
+    )
+    val iconCx = pillX + urlPadX + iconD / 2f
+    val iconCy = pillY + pillH / 2f
+    circle(iconCx, iconCy, iconD / 2f, fill(input.accent))
+    val arrowW = sx(12f)
+    val arrowH = sx(10f)
+    val arrow = Path().apply {
+        moveTo(iconCx - arrowW, iconCy)
+        lineTo(iconCx, iconCy - arrowH)
+        lineTo(iconCx, iconCy - arrowH / 2f)
+        lineTo(iconCx + arrowW, iconCy - arrowH / 2f)
+        lineTo(iconCx + arrowW, iconCy + arrowH / 2f)
+        lineTo(iconCx, iconCy + arrowH / 2f)
+        lineTo(iconCx, iconCy + arrowH)
+        closePath()
+    }
+    canvas.drawPath(arrow, fill(0xFFFFFFFF.toInt()))
+    val textX = iconCx + iconD / 2f + iconGap + urlTw / 2f
+    textVCentered(urlText, textX, iconCy, urlFont, fill(0xFF181626.toInt()))
 
     // Store badges (from input)
     val appStoreImage = decodeImage(input.appStoreBadgeBytes)
@@ -78,7 +109,7 @@ internal fun CardPainter.renderCtaFrame(
         val googlePlayW = badgeH * googlePlayImage.width / googlePlayImage.height
         val gap = sx(24f)
         val totalW = appStoreW + gap + googlePlayW
-        val badgeY = urlY + lineHeight(urlFont) + sy(24f)
+        val badgeY = pillY + pillH + sy(34f)
         val startX = cx - totalW / 2f
 
         imageCover(appStoreImage, Rect.makeXYWH(startX, badgeY, appStoreW, badgeH))

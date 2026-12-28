@@ -38,8 +38,11 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 import uuid
+
+from shared.capture_types import normalize_capture_type
 
 log = logging.getLogger(__name__)
 
@@ -72,8 +75,20 @@ def build_video_run(
     platform: str = "Instagram",
     scheduled_at: str | None = None,
     title: str | None = None,
+    capture_type: str | None = None,
+    welcome_moods: str | None = None,
+    welcome_mood_genres: str | None = None,
+    evaluation: dict | None = None,
 ) -> dict:
-    """Video-flow side of the contract: one captured/processed mp4 as a run."""
+    """Video-flow side of the contract: one captured/processed mp4 as a run.
+
+    `capture_type` uses canonical names (reaction_reveal / story_card /
+    silent_reveal / shared_watchlist / search_save; legacy type1..type5 are
+    normalized). The welcome mood-picker audit fields and evaluation summary
+    are carried through so queued runs stay inspectable even though the
+    publisher branches only on media_type.
+    """
+    resolved_capture_type = normalize_capture_type(capture_type) if capture_type else None
     return normalize_plan({
         "run_id": new_run_id("vid"),
         "media_type": "video",
@@ -85,6 +100,10 @@ def build_video_run(
         "source_slug": slug,
         "video_url": video_url,
         "video_path": video_path,
+        "capture_type": resolved_capture_type,
+        "welcome_moods": welcome_moods,
+        "welcome_mood_genres": welcome_mood_genres,
+        "evaluation": evaluation,
     }, default_media_type="video")
 
 
@@ -159,23 +178,40 @@ class RunQueue:
         return self.set_status(run_id, "queued", approved=True)
 
 
+def _card_variant_name(filename: str) -> str:
+    """Variant part of NN_<variant>.png (or the stem for legacy filenames)."""
+    stem = os.path.splitext(filename)[0]
+    match = re.match(r"^\d+_(.+)$", stem)
+    return match.group(1) if match else stem
+
+
+def _card_sort_key(filename: str):
+    stem = os.path.splitext(filename)[0]
+    match = re.match(r"^(\d+)_", stem)
+    return (0, int(match.group(1)), filename) if match else (1, 0, filename)
+
+
 def story_card_frames(export_dir: str) -> list[dict]:
     """Frames from a story-card PNG export folder.
 
     The studio renders one PNG per frame (cover, body HEROes, optional CTA);
     dropped into this folder they become slideshow/video frames in filename
-    order: first file = cover, a `cta*` file (if any) = CTA, rest = body.
-    Filenames (sans extension) become placeholder titles the caller can
-    override via the plan's copy_lines.
+    order: first file = cover, a `cta*` variant file (e.g. `cta.png` or
+    `09_cta.png`) = CTA, rest = body. Filenames become placeholder titles the
+    caller can override via the plan's copy_lines.
     """
     if not os.path.isdir(export_dir):
         raise FileNotFoundError(f"story-card export dir not found: {export_dir}")
-    files = [f for f in sorted(os.listdir(export_dir)) if f.lower().endswith(_IMAGE_EXTS)]
+    files = sorted(
+        (f for f in os.listdir(export_dir) if f.lower().endswith(_IMAGE_EXTS)),
+        key=_card_sort_key,
+    )
     if not files:
         raise ValueError(f"no story-card images (*{', *'.join(_IMAGE_EXTS)}) in {export_dir}")
 
     def _frame(i: int, name: str, role: str) -> dict:
         stem = os.path.splitext(name)[0]
+        variant = _card_variant_name(name)
         frame = {
             "index": i, "role": role, "title": stem,
             "poster_url": os.path.join(export_dir, name),
@@ -185,13 +221,15 @@ def story_card_frames(export_dir: str) -> list[dict]:
             frame.update({"headline": stem, "eyebrow": "WATCHLIST"})
             frame.pop("title", None)
         if role == "cta":
-            frame.update({"text": stem, "watchlist": ""})
+            frame.update({"text": stem, "watchlist": "", "variant": variant})
             frame.pop("title", None)
         return frame
 
     frames: list[dict] = []
     body = files[1:]
-    cta_name = next((f for f in body if f.lower().startswith("cta")), None)
+    cta_name = next(
+        (f for f in body if _card_variant_name(f).lower().startswith("cta")), None
+    )
     if cta_name:
         body = [f for f in body if f != cta_name]
     frames.append(_frame(0, files[0], "cover"))

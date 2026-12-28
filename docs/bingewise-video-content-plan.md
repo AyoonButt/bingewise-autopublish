@@ -14,15 +14,33 @@ One niche per video, one use case per clip (repo rule, `VIDEO_TYPE_PRODUCTION_PL
 
 | # | Film today | On-screen hook (text, first frame) | Niche + capture path in this repo | Length |
 |---|---|---|---|---|
-| **1** | **Format A — Reaction to Recommendation.** 30 minutes of scrolling, then 3 reactions, then the Recommended-For-You reveal. | `Scrolled 30 minutes. Still nothing.` | Anime. Web capture already configured: `include_onboarding_payoff: true` in `lookbook.web.yaml` (`anime_feed`). Run: `WEB_BASE_URL=https://<your-env> WEB_HEADLESS=0 python3 video/capture/web/web_auto_capture.py --choreography anime_feed_web` (slug verified in `video/capture/web/web_auto_capture.py`, default choreography). | 15s |
+| **1** | **Format A — Reaction to Recommendation.** 30 minutes of scrolling, then welcome mood picks, 3 reactions, then the Recommended-For-You reveal. | `Scrolled 30 minutes. Still nothing.` | Anime. Web capture already configured: `moods: ["asia"]` + `include_onboarding_payoff: true` in `lookbook.web.yaml` (`anime_feed`). Run: `WEB_BASE_URL=https://<your-env> WEB_HEADLESS=0 python3 video/capture/web/web_auto_capture.py --choreography anime_feed_web` (slug verified in `video/capture/web/web_auto_capture.py`, default choreography). | 15s |
 | **2** | **Format B — Shared watchlist.** Two people stop arguing because one shared list ends the search. | `We picked Friday's movie in 10 seconds.` | Horror or romcom — pick one. Manual phone screen recording is fastest today (the repo flags a `web_watchlist_flow` choreography as a small gap). Prep a shared list with 6+ recognisable titles off-camera first. | 12–15s |
-| **3** | **Format C — Output-first Story card.** The finished Instagram Story card fills the first frame. No logo intro. | `My top 5 horror picks, in one tap.` | Mobile app only today (`WatchlistStoryCard.kt` exists; web has no card generator yet). Export 3–5 card PNGs manually, then assemble a slideshow (ffmpeg recipe in `VIDEO_TYPE_PRODUCTION_PLAN.md` §2, Option A). | 7–12s |
+| **3** | **Format C — Output-first Story card.** The finished Instagram Story card fills the first frame. No logo intro. | `My top 5 horror picks, in one tap.` | Story-card PNGs from the mobile app (`WatchlistStoryCard.kt`) or the Marketing Studio (`web/` in this repo) → assembled into a 7–12s video (engine slideshow renderer or ffmpeg, §2, Option A). The separate `bingewise-web` product app still has no card generator — don't imply it does. | 7–12s |
 
 **Why this order.** Video 1 uses capture that already exists and proves the core differentiator (react, don't fill in dropdowns). Video 2 targets the highest-intensity verbatim pain in the research (partner/group picking). Video 3 copies the Airbuds/Locket/Spotify Wrapped mechanic: lead with the artefact people screenshot and share.
 
 **Rerun delta (Agent Reach, same day).** The three picks stand, with two corrections. First, the niche picker demos found in search are *not* high-performers (Stream Squad 67s demo: 3 views; PinpoinTV 15s Short: 15 views; Gatsby TV segment: 91 views), while broad rant/list formats in the same problem space draw 24k–399k views ("I QUIT Paying for Streaming…", "Why I Stopped Using Letterboxd"). Borrow their framing energy (quit/stopped/argument) in hooks, keep your demo mechanics. Second, Format B now has two observed competitor mechanics to differentiate from: Stream Squad's one-off no-account swipe-match link, and Kuvacult's live shared list with veto-elimination rounds. Your edge in the storyboard stays persistent shared watchlist + reaction profiles + where-to-watch + seen history. Details in §1.1R, §1.2R and §2.1R.
 
 **After today:** batch 5–7 variations of whichever format earns saves/shares per 1,000 impressions. Change one variable at a time (hook line, niche, or payoff timing). Do not combine onboarding + watchlist + story card in one clip.
+
+### How this plan maps to `VIDEO_TYPE_PRODUCTION_PLAN.md`
+
+The production plan defines capture/edit *types*; this plan defines hook *formats* built on them. Canonical mapping:
+
+| Content format | Production type(s) | Capture backend | Status (2026-12-11) |
+|---|---|---|---|
+| A — Reaction to Recommendation | Type 1 (+ Type 3 silent elements) | Web Playwright, onboarding payoff | Ready |
+| B — Collaborative Group Watchlist | Type 4 | Dual-context simultaneous capture (updater + recipient) | Manual/stock framing + dual capture + `format_b.py` template (updater=add slot, recipient=list/payoff slots) |
+| C — Output-First Story Card | Type 2 | Mobile/studio PNG export → card slideshow *video* | Ready via Option A assembly; automated mobile capture choreography still a gap |
+| (pacing/audio variant) | Type 3 — Silent Visual-Only Reveal | Web capture | Capture ready; silent/no-TTS toggle still a gap |
+| (opener variant) | Type 5 — Live-Action Context | You film opener + capture payoff | External (you film) |
+
+**Variant axes (change exactly one per test):** hook line (15-hook matrix, Step 3) · niche · relationship (B) · decision mechanic — standard / veto round / 5→2→1 (B) · card variant + list type (C) · length/structure — 7s hook+reveal vs 15s +feed (A), single-card loop vs 4-card cycle (C) · audio — silent+trending default, VO only after a silent version clears its view floor.
+
+**Slideshow reels ≠ Format C.** The engine slideshow pipeline (Reddit/Lemmy lists → story-card frames → timed Reel) sells the *list content*; Format C / Type 2 sells the *card artefact* — finished card as the first frame, generation replayed on screen, then variant cycle (storyboard C1). Same assembly tech (PNG frames → timed video), different video. Don't label list reels as Format C outputs in plans or reports.
+
+**Manual recording, by format.** A: none for core capture (web automated); the optional 2s hook clip is manual or mockup-generated because couch scrolling happens outside the app. B: live-action framing is always manual (people/phones on a couch); screen segments are manual today because the `web_watchlist_flow` choreography isn't built — manual recording is also the fastest path. C: card export (mobile Story → Save) or a screen recording of the Story flow until the mobile capture choreography is built; assembly itself is automated. List-slideshow reels need no manual recording beyond automated sourcing/capture.
 
 **Claim safety for every clip.** Only demo what the captured screen actually shows. Safe to claim: reaction-based taste matching, personalised feed, where-to-watch across your subscriptions when the detail screen shows providers, shared watchlists, one-tap Story cards from the mobile app, mark-as-seen history. The repo notes web search filters (runtime/year/genre controls) are **not** a demoable UI today, so do not claim filter controls on camera. Content rating filters exist per product brief; film them only if that screen is in the capture.
 
@@ -174,8 +192,8 @@ Design rules applied: one niche per clip; searchable/shareable logic (shorts are
 ### Format A — Reaction to Recommendation (12–18s, use 15s)
 
 **Promise:** Stop scrolling 30 minutes. React to 3 shows. Get an instant match.
-**Skeleton:** Hook problem (0–2s) → "you pick" ritual refused (2–5s) → 3 reaction taps, one per beat (5–10s) → Recommended-For-You reveal held (10–14s) → where-to-watch/CTA end frame (14–15s).
-**Capture:** Web onboarding v2 via `video/capture/web/web_auto_capture.py` with `include_onboarding_payoff: true`; niche keywords must guarantee an on-niche reveal. Optional 2s hook clip prepended from `assets/hooks/<slug>_hook.mp4`.
+**Skeleton:** Hook problem (0–2s) → "you pick" ritual refused (2–5s) → 3 reaction taps, one per beat (5–10s) → Recommended-For-You reveal held (10–14s) → where-to-watch/CTA end frame (14–15s). The welcome screen's mood tiles (up to 3 picks; captured via `moods` in the niche config) can open the personalization beat before/alongside the reactions.
+**Capture:** Web onboarding v2 via `video/capture/web/web_auto_capture.py` with `moods` configured and `include_onboarding_payoff: true`; niche keywords must guarantee an on-niche reveal. Optional 2s hook clip prepended from `assets/hooks/<slug>_hook.mp4`. Mobile capture (`video/capture/mobile/auto_capture.py`) selects the same welcome moods on the native wizard.
 **Sound:** Silent text-on-screen + trending instrumental. Cuts land on taps and on the reveal beat.
 **Variations axis:** niche (anime today; horror, romcom, K-drama next) and hook line. Never premise + niche change in the same test.
 
@@ -184,6 +202,8 @@ Design rules applied: one niche per clip; searchable/shareable logic (shorts are
 **Promise:** How me and my partner/roommate pick a movie in 10 seconds.
 **Skeleton:** Argument frame (0–2s) → shared list opened, already built (2–6s) → both react/add, one title rises as the mutual pick (6–11s) → "watching Friday" confirmation (11–14s).
 **Capture:** Manual screen recording (real device or mobile web UI) is fastest; repo flags an automated watchlist choreography as a small gap. Seed the list with 6+ recognisable titles off-camera. Two phones sell the collaboration better than one, but one phone plus chat-bubble overlays works faceless.
+**Capture (simultaneous option):** two accounts recorded at the same time — updater seeds a shared list without the hero title, recipient views it, updater adds the hero title on camera, recipient reloads and the hero appears at the top (refresh reveal → detail payoff). Implemented as `--capture-type type4` dual capture in `web_auto_capture.py`; feed both recordings into `video/edit/format_b.py` (updater = add slot, recipient = list/payoff slots, live-action/stock clip = hook slot).
+
 **Sound:** Text-on-screen is primary; optional natural room audio under the first 2s only if it does not bury the instrumental.
 **Variations axis:** relationship (partner, roommate, siblings, horror-night friends) and genre of the list. Rerun addition: film one "veto round" variant (Kuvacult-style elimination: take turns cutting titles from the shared list until one survives) and one "5→2→1" variant (the viewer-invented ritual in §1.2R R4). Both show deciding, which is the job (R7), instead of only arriving at a list.
 
@@ -191,7 +211,7 @@ Design rules applied: one niche per clip; searchable/shareable logic (shorts are
 
 **Promise:** Post my top picks card in one tap.
 **Skeleton:** Finished card full-frame (0–3s, held long enough to read) → one-tap generation replayed fast (3–7s) → variant cycle, 3 cards at 0.8–1.5s each (7–12s) → question end frame (12s).
-**Capture:** Mobile app Story flow (`WatchlistStoryCard.kt` variants: Collage/Hero/Marquee/Polaroid family per repo plan). Fastest today: export/save card PNGs manually, assemble slideshow with ffmpeg (recipe in `VIDEO_TYPE_PRODUCTION_PLAN.md` §2). Web parity is a product gap; do not imply a web card generator exists.
+**Capture:** Story-card PNGs from the mobile app Story flow (`WatchlistStoryCard.kt` variants: Collage/Hero/Marquee/Polaroid family) or the vendored Marketing Studio web app (`web/`), assembled into a slideshow *video* via the engine renderer or ffmpeg (§2, Option A). The separate `bingewise-web` product app has no card generator — do not imply a web card generator exists there.
 **Sound:** Trending audio, hard cuts on card changes. First frame must work muted.
 **Variations axis:** niche list ("top 5 horror"), shared-list card ("our Friday list"), seasonal list.
 
@@ -338,11 +358,11 @@ User approved closing the gaps listed in the previous audit. Results by gap:
 
 ## Production & measurement checklist
 
-1. **Today:** film A1 (anime web capture), B1 (manual shared-list recording), C1 (exported cards slideshow). One niche each. Muted-first QA on each.
+1. **Film first (status 2026-12-11):** A1 (anime web capture — ready), B1 (manual shared-list recording — manual only, choreography gap), C1 (exported cards slideshow via engine pipeline — ready). One niche each. Muted-first QA on each.
 2. **This week:** cut 5 hook variants per winning format from the matrix above. Change one variable per variant. Keep the repo cadence: volume first, polish second.
 3. **Measure:** 2-second hold/swipe-away rate, completion rate, saves and shares per 1,000 impressions (compute as saves ÷ impressions × 1,000; label your computation, platform counts stay raw), profile taps to `bingewise.net`, and comment quality (count comments naming a title or a partner situation — those are demand signals, not vanity volume). Decide the winner on saves/shares + profile taps, not views alone.
 4. **Remaining research gaps after the gap-closure pass (see that section):** (a) YouTube *comments* remain unavailable — Reach's YouTube channel exposes read/search/subtitle/transcribe only, no comments action; Reddit public-web reads (§1.2R) are the comment source. (b) Entrepreneur-video subtitle (`M1fmQ7G3uwM`) still missing after one post-window retry at 07:12 CST on 2026-12-10 returned HTTP 429 again — do not keep retrying; PinpoinTV has no captions to retrieve. (c) TikTok cut structure now measured for 4 official Airbuds/Locket clips plus the Stream Squad demo — still missing per-clip view counts and audio transcripts for those TikToks. (d) Backdrop images not generated (host image model billing error; user instructed to skip images on 2026-12-10, so no further attempt — prompts remain saved in `assets/garden-gpt-image-2/prompt/` if wanted later). (e) Re-check every stat in §1.2 against its primary source before any public or paid use.
-5. **Automation backlog (from repo plan, unchanged):** silent/no-TTS render toggle, automated watchlist/share choreography, automated mobile Story-card choreography. None of these block today's three videos.
+5. **Automation backlog (status 2026-12-11):** silent/no-TTS render toggle — still open (watcher always TTSes); automated watchlist/share choreography — still open (blocks Format B batching only); automated mobile Story-card choreography — partly superseded by studio card export + slideshow pipeline for Format C, mobile capture choreography still open. None of these block A1/C1 today.
 
 ## Sources (accessed 2026-12-10)
 

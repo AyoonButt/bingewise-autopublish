@@ -1,9 +1,63 @@
 # Web (bingewise-web mobile UI) niche config for the NEW onboarding (v2).
 # Used by video/capture/web_auto_capture.py + video/choreography/web_lookbook_loader.py.
+# Catalog: 99 web niches = 5 original web-native (1-5) + 50 adapted legacy
+# mobile lookbook niches (6-55) + 44 new curated web-native niches (56-99).
 #
 # Schema focuses on new onboarding: region/language/rating/streaming/stay-connected,
 # plus vibe-check seeding and capture settings. Old mobile-only duration/date/genre-chip
 # fields are intentionally not used.
+#
+# How the vibe deck consumes these fields (VibeDeckEngine, web + mobile):
+#   - The backend sends one popularity-ranked slate (<=48) hard-filtered by providers,
+#     rating, language, dates, runtime and excluded/watched titles. Taste only re-ranks.
+#   - The deck deals 6 cards, widened to 8 only on 0 likes + >=2 rejects. Early cards
+#     probe clusters in this priority order: Action, Comedy, Horror, Sci-Fi, Drama,
+#     Family, Animation, Documentary, Romance, Crime, Other.
+#   - "Love it" = +cluster weight, liked genres/sub-genres. "Not for me" = exclude the
+#     title, -cluster weight, SOFT-AVOID its genres. "Skip" = no taste record.
+#   - Finalize sends liked genres, soft-avoided genres, excluded ids and decisions.
+#
+# Targeting levers:
+#   moods                     welcome-screen mood tile ids (laugh, thrill, cozy,
+#                             mind, family, asia; up to 3). Picked on the
+#                             Welcome screen before region/language; the app
+#                             merges their genres into preferredGenres, which
+#                             also seeds the vibe slate. The pipeline taps these
+#                             tiles on camera and merges the same genre ids into
+#                             its vibe-decision policy.
+#   streaming_services        top-provider grid picks (exact backend providerName) —
+#                             the strongest lever, since this is a hard filter
+#   additional_subscriptions  added via "Add another service" filter search
+#   vibe_like_keywords        title fragments that get "Love it" (the deck is a popular
+#                             movie/TV slate, so use broadly-known on-niche titles)
+#   vibe_avoid_keywords       title fragments that get "Not for me" (unless the card
+#                             also carries a preferred genre, which stays neutral)
+#   preferred_genre_ids       "Love it" when any card chip intersects. Include TV ids
+#                             (10759/10765/...) because the slate mixes movie and TV.
+#   avoid_genre_ids           "Not for me" when chips intersect (never overrides a
+#                             preferred genre). Soft-avoids those genres server-side.
+#   anchor_tmdb_keys          curated "tmdbId:movie|tv" seed titles whose TMDB
+#                             recommendation neighborhoods rank Recommended For You
+#                             (semantic title similarity; sent as anchorTmdbKeys).
+#   seed_search_likes         opt-in (default false): search -> open -> LIKE the first
+#                             two search_terms (real like_state: cache invalidation + ML
+#                             feedback; vector 1.0). Narrows the feed to a niche; leave
+#                             off when variety is the goal.
+#   search_terms[].action     like | save | track (like is the default; save weights 1.2)
+#   vibe_strict_mixed         experimental (default false): after a like, skip cards
+#                             whose niche genres are < half the card, so the product
+#                             store doesn't save off-niche genres as liked
+#   vibe_reject_to_expand     experimental (default false): "Not for me" the first two
+#                             off-niche cards to widen the deck 6 -> 8, reaching the
+#                             Animation probe (7th) at the cost of soft-avoiding them
+#   vibe_reject_offniche      experimental (default false): "Not for me" EVERY off-niche
+#                             card (the manual "like the niche, reject the rest"
+#                             strategy). Strongest negative shaping; also widens 6 -> 8.
+#                             Cards with a preferred genre are never rejected.
+# NOTE: there is no genres step in the canonical onboarding flow anymore;
+# these ids steer vibe decisions only, not a UI step.
+
+# ── Existing web-native niches (1-5) ──────────────────────────────────────
 
 niches:
   - id: 1
@@ -13,6 +67,7 @@ niches:
     region: US
     content_language_preference: ANY
     content_rating: Teen
+    moods: ["asia"]
     streaming_services: ["Netflix", "Hulu"]
     additional_subscriptions: ["Crunchyroll"]
     stay_connected: false
@@ -27,14 +82,3228 @@ niches:
       - "Tokyo Ghoul"
       - "Fullmetal"
       - "Hunter x Hunter"
+      - "Dragon Ball"
+      - "Bleach"
+      - "Spy x Family"
+      - "Spirited"
+      - "Your Name"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [16, 10765]
+    avoid_genre_ids: [10751]
+    search_terms:
+      - { query: "Demon Slayer", action: "like" }
+      - { query: "Attack on Titan", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 2
+    slug: horror_feed
+    genre_prompt: "Horror"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Shudder"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Insidious"
+      - "Nightmare"
+      - "Evil Dead"
+      - "Child's Play"
+      - "Friday the 13th"
+      - "Hereditary"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Lion King"
+      - "Finding Nemo"
+      - "Frozen"
+    preferred_genre_ids: [27, 53, 9648, 10768]
+    avoid_genre_ids: [10751, 10762]
+    search_terms:
+      - { query: "The Conjuring", action: "like" }
+      - { query: "Hereditary", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 3
+    slug: romcom_feed
+    genre_prompt: "Romantic comedy"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["cozy", "laugh"]
+    streaming_services: ["Netflix", "Amazon Prime Video", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Love Actually"
+      - "Notting Hill"
+      - "Pretty Woman"
+      - "Legally Blonde"
+      - "Bridesmaids"
+      - "10 Things"
+      - "When Harry Met Sally"
+      - "Crazy Rich"
+      - "To All the Boys"
+      - "Set It Up"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+    preferred_genre_ids: [10749, 35, 10766]
+    avoid_genre_ids: [27]
+    search_terms:
+      - { query: "Love Actually", action: "like" }
+      - { query: "10 Things I Hate About You", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 4
+    slug: scifi_feed
+    genre_prompt: "Sci-fi"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["mind"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: ["Paramount Plus"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Star Wars"
+      - "Interstellar"
+      - "Inception"
+      - "Matrix"
+      - "Avatar"
+      - "Dune"
+      - "Blade Runner"
+      - "Terminator"
+      - "Alien"
+      - "Back to the Future"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Lion King"
+    preferred_genre_ids: [878, 14, 10765]
+    avoid_genre_ids: [10751, 10762]
+    search_terms:
+      - { query: "Interstellar", action: "like" }
+      - { query: "Dune", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 5
+    slug: thriller_feed
+    genre_prompt: "Thriller"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Amazon Prime Video", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Se7en"
+      - "Gone Girl"
+      - "Shutter Island"
+      - "Zodiac"
+      - "Prisoners"
+      - "Knives Out"
+      - "Parasite"
+      - "Sicario"
+      - "Wind River"
+      - "Hell or High Water"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Lion King"
+    preferred_genre_ids: [53, 80, 9648, 10768]
+    avoid_genre_ids: [10751, 10762]
+    search_terms:
+      - { query: "Se7en", action: "like" }
+      - { query: "Parasite", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+
+  # ── Adapted legacy mobile lookbook niches (6-55) ──────────────────────────
+  - id: 6
+    slug: neon_cyberpunk
+    genre_prompt: "Neon-Soaked Cyberpunk"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["mind", "thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Blade Runner 2049"
+      - "Cyberpunk Edgerunners"
+      - "Cyberpunk: Edgerunners"
+      - "Akira (1988)"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [878, 53, 28]
+    avoid_genre_ids: [10751, 10749]
+    search_terms:
+      - { query: "Blade Runner 2049", action: "like" }
+      - { query: "Cyberpunk Edgerunners", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 7
+    slug: cozy_witchcore
+    genre_prompt: "Cozy Autumn Witchcore"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["cozy", "laugh"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Practical Magic"
+      - "Chilling Adventures of Sabrina"
+      - "Hocus Pocus"
+      - "Chilling Adventures of Sabrina, Part 1"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [14, 35, 18]
+    avoid_genre_ids: [27, 28]
+    search_terms:
+      - { query: "Practical Magic", action: "like" }
+      - { query: "Chilling Adventures of Sabrina", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 8
+    slug: tactical_military
+    genre_prompt: "Gritty Tactical Military"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Black Hawk Down"
+      - "Sicario"
+      - "Generation Kill"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [10752]
+    avoid_genre_ids: [35, 16]
+    search_terms:
+      - { query: "Black Hawk Down", action: "like" }
+      - { query: "Sicario", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 9
+    slug: dark_academia
+    genre_prompt: "Dark Academia Gothic Mystery"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["thrill", "mind"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Dead Poets Society"
+      - "Wednesday"
+      - "Wednesday, Season 1"
+      - "Kill Your Darlings"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [9648, 18, 53]
+    avoid_genre_ids: [35, 10751]
+    search_terms:
+      - { query: "Dead Poets Society", action: "like" }
+      - { query: "Wednesday", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 10
+    slug: a24_horror
+    genre_prompt: "A24 Elevated Horror"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Shudder"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Hereditary"
+      - "Midsommar"
+      - "The Witch"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [27, 18, 9648]
+    avoid_genre_ids: [35, 28]
+    search_terms:
+      - { query: "Hereditary", action: "like" }
+      - { query: "Midsommar", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 11
+    slug: y2k_romcom
+    genre_prompt: "Y2K Rom-Com Nostalgia"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["laugh", "cozy"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "10 Things I Hate About You"
+      - "Legally Blonde"
+      - "13 Going on 30"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [10749, 35]
+    avoid_genre_ids: [27, 10752]
+    search_terms:
+      - { query: "10 Things I Hate About You", action: "like" }
+      - { query: "Legally Blonde", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 12
+    slug: giallo_grindhouse
+    genre_prompt: "Giallo and Grindhouse Horror"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Shudder"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Suspiria"
+      - "Halloween"
+      - "Suspiria (1977)"
+      - "Halloween (1978)"
+      - "X (2022)"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [27, 53, 9648]
+    avoid_genre_ids: [10751, 10749]
+    search_terms:
+      - { query: "Suspiria", action: "like" }
+      - { query: "Halloween", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 13
+    slug: epic_fantasy
+    genre_prompt: "Epic High Fantasy"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Lord of the Rings Fellowship"
+      - "House of the Dragon"
+      - "The Lord of the Rings: The Fellowship of the Ring"
+      - "The Witcher, Season 1"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [14, 12, 28]
+    avoid_genre_ids: [35, 10749]
+    search_terms:
+      - { query: "Lord of the Rings Fellowship", action: "like" }
+      - { query: "House of the Dragon", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 14
+    slug: neo_noir
+    genre_prompt: "Rain-Soaked Neo-Noir Detective"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Se7en"
+      - "True Detective"
+      - "True Detective, Season 1"
+      - "Zodiac"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [80, 9648, 53]
+    avoid_genre_ids: [35, 10751]
+    search_terms:
+      - { query: "Se7en", action: "like" }
+      - { query: "True Detective", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 15
+    slug: heist_capers
+    genre_prompt: "Slick Heist and Con-Artist Capers"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill", "laugh"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Oceans Eleven"
+      - "Inside Man"
+      - "Ocean's Eleven (2001)"
+      - "Now You See Me"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [80, 35, 53]
+    avoid_genre_ids: [27]
+    search_terms:
+      - { query: "Oceans Eleven", action: "like" }
+      - { query: "Inside Man", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 16
+    slug: kaiju_monster
+    genre_prompt: "Kaiju and Monster Mayhem"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["thrill", "mind"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Godzilla"
+      - "Pacific Rim"
+      - "Godzilla (2014)"
+      - "Shin Godzilla"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [878, 28, 27]
+    avoid_genre_ids: [10749]
+    search_terms:
+      - { query: "Godzilla", action: "like" }
+      - { query: "Pacific Rim", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 17
+    slug: mecha_space_opera
+    genre_prompt: "Mecha and Space Opera Sci-Fi"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["mind", "thrill"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "The Expanse"
+      - "Evangelion"
+      - "Evangelion: 3.0+1.0"
+      - "Star Wars: A New Hope"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [878, 16, 28]
+    avoid_genre_ids: [10749, 35]
+    search_terms:
+      - { query: "The Expanse", action: "like" }
+      - { query: "Evangelion", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 18
+    slug: vampire_romance
+    genre_prompt: "Vampire Gothic Romance"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["cozy", "thrill"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: ["Shudder"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Bram Stokers Dracula"
+      - "Interview with the Vampire"
+      - "Bram Stoker's Dracula (1992)"
+      - "Interview with the Vampire (1994)"
+      - "Only Lovers Left Alive"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [10749, 14, 27]
+    avoid_genre_ids: [35]
+    search_terms:
+      - { query: "Bram Stokers Dracula", action: "like" }
+      - { query: "Interview with the Vampire", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 19
+    slug: post_apocalyptic
+    genre_prompt: "Post-Apocalyptic Survival"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill", "mind"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Mad Max Fury Road"
+      - "The Last of Us"
+      - "Mad Max: Fury Road"
+      - "The Road"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [18, 878, 53]
+    avoid_genre_ids: [35, 10402]
+    search_terms:
+      - { query: "Mad Max Fury Road", action: "like" }
+      - { query: "The Last of Us", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 20
+    slug: absurdist_mockumentary
+    genre_prompt: "Absurdist Mockumentary Comedy"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["laugh"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "What We Do in the Shadows"
+      - "Parks and Recreation"
+      - "Best in Show"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [35]
+    # Curated anchor titles for TMDB recommendation-neighborhood similarity.
+    anchor_tmdb_keys: ["11031:movie", "496:movie", "341012:movie", "83631:tv", "63593:tv"]
+    avoid_genre_ids: [27, 10752]
+    search_terms:
+      - { query: "What We Do in the Shadows", action: "like" }
+      - { query: "Parks and Recreation", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 21
+    slug: wholesome_animation
+    genre_prompt: "Wholesome Family Animation"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Family
+    moods: ["family"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Up"
+      - "Coco"
+      - "How to Train Your Dragon"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [16, 10751, 12]
+    avoid_genre_ids: [27, 35]
+    search_terms:
+      - { query: "Up", action: "like" }
+      - { query: "Coco", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 22
+    slug: saturday_cartoon
+    genre_prompt: "Saturday Morning Cartoon Nostalgia"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Kids
+    moods: ["family", "laugh"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Avatar The Last Airbender"
+      - "Samurai Jack"
+      - "Avatar: The Last Airbender"
+      - "Teenage Mutant Ninja Turtles (2003)"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [16, 35, 12]
+    avoid_genre_ids: [18, 27]
+    search_terms:
+      - { query: "Avatar The Last Airbender", action: "like" }
+      - { query: "Samurai Jack", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 23
+    slug: preschool_learning
+    genre_prompt: "Preschool Gentle Learning"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Kids
+    moods: ["family"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Bluey"
+      - "Daniel Tiger"
+      - "Daniel Tiger's Neighborhood"
+      - "Shaun the Sheep"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [16, 10751]
+    avoid_genre_ids: []
+    search_terms:
+      - { query: "Bluey", action: "like" }
+      - { query: "Daniel Tiger", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 24
+    slug: kid_fantasy
+    genre_prompt: "Kid-Friendly Fantasy Adventure"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["family"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Harry Potter"
+      - "Chronicles of Narnia"
+      - "Harry Potter and the Sorcerer's Stone"
+      - "The Chronicles of Narnia: The Lion, the Witch and the Wardrobe"
+      - "Percy Jackson and the Olympians"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [14, 10751, 12]
+    avoid_genre_ids: [27, 10749]
+    search_terms:
+      - { query: "Harry Potter", action: "like" }
+      - { query: "Chronicles of Narnia", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 25
+    slug: stop_motion
+    genre_prompt: "Stop-Motion Craft Animation"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Family
+    moods: ["family"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Coraline"
+      - "Wallace and Gromit"
+      - "Wallace & Gromit: The Curse of the Were-Rabbit"
+      - "Corpse Bride"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [16, 14, 35]
+    avoid_genre_ids: []
+    search_terms:
+      - { query: "Coraline", action: "like" }
+      - { query: "Wallace and Gromit", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 26
+    slug: adult_animation
+    genre_prompt: "Adult Animated Satire"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["laugh"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "BoJack Horseman"
+      - "Rick and Morty"
+      - "Big Mouth"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [16]
+    avoid_genre_ids: [10751]
+    search_terms:
+      - { query: "BoJack Horseman", action: "like" }
+      - { query: "Rick and Morty", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 27
+    slug: animated_musical
+    genre_prompt: "Animated Musical Spectacle"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Family
+    moods: ["family", "laugh"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Frozen"
+      - "Encanto"
+      - "Beauty and the Beast (1991)"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [16, 10402, 10751]
+    avoid_genre_ids: [27]
+    search_terms:
+      - { query: "Frozen", action: "like" }
+      - { query: "Encanto", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 28
+    slug: superhero_blockbuster
+    genre_prompt: "Superhero Team-Up Blockbuster"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Avengers Endgame"
+      - "The Dark Knight"
+      - "The Avengers (2012)"
+      - "Avengers: Endgame"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [28, 878, 12]
+    avoid_genre_ids: [18]
+    search_terms:
+      - { query: "Avengers Endgame", action: "like" }
+      - { query: "The Dark Knight", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 29
+    slug: shonen_action
+    genre_prompt: "Shonen Action Anime"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["asia"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Demon Slayer"
+      - "Jujutsu Kaisen"
+      - "Demon Slayer: Kimetsu no Yaiba"
+      - "My Hero Academia"
     vibe_avoid_keywords:
       - "Peppa"
       - "Barney"
       - "Cocomelon"
     preferred_genre_ids: [16, 28, 12]
+    avoid_genre_ids: [10749]
     search_terms:
       - { query: "Demon Slayer", action: "like" }
-      - { query: "Attack on Titan", action: "like" }
+      - { query: "Jujutsu Kaisen", action: "like" }
+    seed_search_likes: true
     include_onboarding_payoff: true
     feed_scrolls: 8
     explore_scrolls: 8
+  - id: 30
+    slug: ghibli_slice_of_life
+    genre_prompt: "Studio Ghibli Slice-of-Life Wonder"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Family
+    moods: ["asia", "cozy"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Spirited Away"
+      - "Howls Moving Castle"
+      - "My Neighbor Totoro"
+      - "Howl's Moving Castle"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [16, 14, 10751]
+    avoid_genre_ids: [27, 28]
+    search_terms:
+      - { query: "Spirited Away", action: "like" }
+      - { query: "Howls Moving Castle", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 31
+    slug: isekai_fantasy
+    genre_prompt: "Isekai Fantasy Anime"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["asia"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Sword Art Online"
+      - "Re Zero"
+      - "Re:Zero − Starting Life in Another World"
+      - "That Time I Got Reincarnated as a Slime"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [16, 14, 12]
+    avoid_genre_ids: [18]
+    search_terms:
+      - { query: "Sword Art Online", action: "like" }
+      - { query: "Re Zero", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 32
+    slug: sports_anime
+    genre_prompt: "Sports Anime Underdog"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["asia"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Haikyuu"
+      - "Blue Lock"
+      - "Haikyuu!!"
+      - "Kuroko's Basketball"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [16, 18]
+    avoid_genre_ids: [14]
+    search_terms:
+      - { query: "Haikyuu", action: "like" }
+      - { query: "Blue Lock", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 33
+    slug: dark_seinen
+    genre_prompt: "Dark Seinen Psychological Anime"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["asia", "thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Death Note"
+      - "Attack on Titan"
+      - "Monster"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [16, 53, 18]
+    avoid_genre_ids: [10751]
+    search_terms:
+      - { query: "Death Note", action: "like" }
+      - { query: "Attack on Titan", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 34
+    slug: enemies_to_lovers
+    genre_prompt: "Enemies-to-Lovers Slow Burn Romance"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["cozy", "laugh"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Pride and Prejudice"
+      - "Bridgerton"
+      - "Pride & Prejudice (2005)"
+      - "The Hating Game"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+    preferred_genre_ids: [10749, 18, 35]
+    avoid_genre_ids: [27]
+    search_terms:
+      - { query: "Pride and Prejudice", action: "like" }
+      - { query: "Bridgerton", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 35
+    slug: kdrama_melodrama
+    genre_prompt: "K-Drama Melodrama Romance"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["asia", "cozy"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: ["Rakuten Viki"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Crash Landing on You"
+      - "Goblin"
+      - "It's Okay to Not Be Okay"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+    preferred_genre_ids: [10749, 18]
+    avoid_genre_ids: [35]
+    search_terms:
+      - { query: "Crash Landing on You", action: "like" }
+      - { query: "Goblin", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 36
+    slug: modern_romcom
+    genre_prompt: "Modern Rom-Com Banter"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["laugh", "cozy"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "To All the Boys I Loved Before"
+      - "Palm Springs"
+      - "To All the Boys I've Loved Before"
+      - "Set It Up"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+    preferred_genre_ids: [10749, 35]
+    avoid_genre_ids: [27, 10752]
+    search_terms:
+      - { query: "To All the Boys I Loved Before", action: "like" }
+      - { query: "Palm Springs", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 37
+    slug: tragic_romance
+    genre_prompt: "Tragic Doomed Romance Epic"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["cozy"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Titanic"
+      - "The Notebook"
+      - "Atonement"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+    preferred_genre_ids: [10749, 18, 10752]
+    avoid_genre_ids: [35]
+    search_terms:
+      - { query: "Titanic", action: "like" }
+      - { query: "The Notebook", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 38
+    slug: regency_romance
+    genre_prompt: "Regency Period Romance"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["cozy"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Pride and Prejudice 2005"
+      - "Emma 2020"
+      - "Pride & Prejudice (2005)"
+      - "Emma. (2020)"
+      - "Sense and Sensibility (1995)"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+    preferred_genre_ids: [10749, 18]
+    avoid_genre_ids: [27, 878]
+    search_terms:
+      - { query: "Pride and Prejudice 2005", action: "like" }
+      - { query: "Emma 2020", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 39
+    slug: true_crime
+    genre_prompt: "True Crime Docudrama"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Making a Murderer"
+      - "The Staircase"
+      - "Conversations with a Killer: The Ted Bundy Tapes"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [80, 99]
+    avoid_genre_ids: [35]
+    search_terms:
+      - { query: "Making a Murderer", action: "like" }
+      - { query: "The Staircase", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 40
+    slug: legal_drama
+    genre_prompt: "Courtroom Legal Drama"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "A Few Good Men"
+      - "Better Call Saul"
+      - "12 Angry Men"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [80]
+    avoid_genre_ids: [35]
+    search_terms:
+      - { query: "A Few Good Men", action: "like" }
+      - { query: "Better Call Saul", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 41
+    slug: sports_underdog
+    genre_prompt: "Sports Underdog Triumph"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["cozy"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Rocky"
+      - "Remember the Titans"
+      - "Friday Night Lights"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [18]
+    # Curated anchor titles for TMDB recommendation-neighborhood similarity.
+    anchor_tmdb_keys: ["5693:movie", "14534:movie", "10637:movie", "529485:movie", "97546:tv"]
+    avoid_genre_ids: [27]
+    search_terms:
+      - { query: "Rocky", action: "like" }
+      - { query: "Remember the Titans", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 42
+    slug: road_trip_coming_of_age
+    genre_prompt: "Road Trip Coming-of-Age"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["cozy", "laugh"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Little Miss Sunshine"
+      - "The Perks of Being a Wallflower"
+      - "Nebraska"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [18, 12, 35]
+    # Curated anchor titles for TMDB recommendation-neighborhood similarity.
+    anchor_tmdb_keys: ["773:movie", "147773:movie", "16614:movie", "156700:movie", "81356:tv", "74577:tv"]
+    avoid_genre_ids: [27]
+    search_terms:
+      - { query: "Little Miss Sunshine", action: "like" }
+      - { query: "The Perks of Being a Wallflower", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 43
+    slug: musical_biopic
+    genre_prompt: "Musical Biopic Spectacle"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["cozy"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Bohemian Rhapsody"
+      - "Rocketman"
+      - "Elvis"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [10402, 18, 36]
+    avoid_genre_ids: [27]
+    search_terms:
+      - { query: "Bohemian Rhapsody", action: "like" }
+      - { query: "Rocketman", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 44
+    slug: western_grit
+    genre_prompt: "Western Frontier Grit"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "The Good the Bad and the Ugly"
+      - "Django Unchained"
+      - "The Good, the Bad and the Ugly"
+      - "No Country for Old Men"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [37]
+    avoid_genre_ids: [35, 878]
+    search_terms:
+      - { query: "The Good the Bad and the Ugly", action: "like" }
+      - { query: "Django Unchained", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 45
+    slug: samurai_wuxia
+    genre_prompt: "Samurai and Wuxia Martial Arts"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Crouching Tiger Hidden Dragon"
+      - "House of Flying Daggers"
+      - "Crouching Tiger, Hidden Dragon"
+      - "Seven Samurai"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    # Action/Adventure/Drama alone are all broad; History + Fantasy carry the
+    # historical epic / wuxia-fantasy flavor in TMDB's limited genre taxonomy.
+    preferred_genre_ids: [28, 12, 18, 36, 14]
+    avoid_genre_ids: [35]
+    search_terms:
+      - { query: "Crouching Tiger Hidden Dragon", action: "like" }
+      - { query: "House of Flying Daggers", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 46
+    slug: spy_espionage
+    genre_prompt: "Spy Espionage Globe-Trotting"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Mission Impossible Fallout"
+      - "Casino Royale"
+      - "Mission: Impossible – Fallout"
+      - "Casino Royale (2006)"
+      - "Skyfall"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [28, 53, 12]
+    avoid_genre_ids: [10751]
+    search_terms:
+      - { query: "Mission Impossible Fallout", action: "like" }
+      - { query: "Casino Royale", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 47
+    slug: body_horror
+    genre_prompt: "Body-Horror Unease"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill", "mind"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Shudder"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "The Fly"
+      - "The Thing"
+      - "The Fly (1986)"
+      - "The Thing (1982)"
+      - "The Substance"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [27, 878]
+    avoid_genre_ids: [10751, 35]
+    search_terms:
+      - { query: "The Fly", action: "like" }
+      - { query: "The Thing", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 48
+    slug: found_footage
+    genre_prompt: "Found-Footage Horror"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Shudder"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "The Blair Witch Project"
+      - "Paranormal Activity"
+      - "Cloverfield"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [27, 53, 9648]
+    avoid_genre_ids: [10751]
+    search_terms:
+      - { query: "The Blair Witch Project", action: "like" }
+      - { query: "Paranormal Activity", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 49
+    slug: psychological_thriller
+    genre_prompt: "Psychological Mind-Bender Thriller"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill", "mind"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Inception"
+      - "Shutter Island"
+      - "Memento"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [53, 9648, 878]
+    avoid_genre_ids: [35]
+    search_terms:
+      - { query: "Inception", action: "like" }
+      - { query: "Shutter Island", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 50
+    slug: political_conspiracy
+    genre_prompt: "Political Conspiracy Thriller"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill", "mind"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "All the Presidents Men"
+      - "Zero Dark Thirty"
+      - "All the President's Men"
+      - "The Conversation"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [53, 18, 80]
+    avoid_genre_ids: [35]
+    search_terms:
+      - { query: "All the Presidents Men", action: "like" }
+      - { query: "Zero Dark Thirty", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 51
+    slug: survival_disaster
+    genre_prompt: "Survival Nature Disaster"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Everest"
+      - "Life of Pi"
+      - "The Perfect Storm"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [12, 18, 53]
+    avoid_genre_ids: [35]
+    search_terms:
+      - { query: "Everest", action: "like" }
+      - { query: "Life of Pi", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 52
+    slug: time_loop_scifi
+    genre_prompt: "Time-Loop Sci-Fi Puzzle"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["mind"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Groundhog Day"
+      - "Edge of Tomorrow"
+      - "Russian Doll"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [878, 35, 9648]
+    # Do not avoid movie Horror (27): mapped to TV Mystery/Sci-Fi it penalizes
+    # the niche's own core time-loop mystery/sci-fi titles.
+    avoid_genre_ids: []
+    search_terms:
+      - { query: "Groundhog Day", action: "like" }
+      - { query: "Edge of Tomorrow", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 53
+    slug: alien_first_contact
+    genre_prompt: "Alien First-Contact Sci-Fi"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["mind"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Arrival"
+      - "District 9"
+      - "Close Encounters of the Third Kind"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [878, 18, 9648]
+    avoid_genre_ids: [27]
+    search_terms:
+      - { query: "Arrival", action: "like" }
+      - { query: "District 9", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 54
+    slug: prestige_limited
+    genre_prompt: "Prestige Limited-Series Drama"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["cozy", "thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Chernobyl"
+      - "Succession"
+      - "The Queen's Gambit"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [18, 9648, 53]
+    avoid_genre_ids: [35]
+    search_terms:
+      - { query: "Chernobyl", action: "like" }
+      - { query: "Succession", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 55
+    slug: buddy_cop
+    genre_prompt: "Buddy-Cop Action Comedy"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["laugh", "thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Rush Hour"
+      - "Lethal Weapon"
+      - "21 Jump Street"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [28, 35, 80]
+    avoid_genre_ids: [18]
+    search_terms:
+      - { query: "Rush Hour", action: "like" }
+      - { query: "Lethal Weapon", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+
+  # ── New web-native niches (56-99) ──────────────────────────────────────────
+  - id: 56
+    slug: anime_romance_feed
+    genre_prompt: "Romance Anime"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["asia", "cozy"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Your Name"
+      - "Fruits Basket"
+      - "Clannad"
+      - "Horimiya"
+      - "Toradora"
+      - "A Silent Voice"
+      - "Kimi ni Todoke"
+      - "Blue Spring Ride"
+      - "My Dress-Up Darling"
+      - "Violet Evergarden"
+      - "Frieren"
+      - "Spy x Family"
+    vibe_avoid_keywords:
+      - "Attack on Titan"
+      - "Jujutsu Kaisen"
+      - "Scream"
+      - "Conjuring"
+    preferred_genre_ids: [16, 10749, 18, 10765]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "Your Name", action: "like" }
+      - { query: "Horimiya", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 57
+    slug: anime_slice_of_life_feed
+    genre_prompt: "Cozy Slice-of-Life Anime"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Family
+    moods: ["asia", "cozy"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Laid-Back Camp"
+      - "Aria"
+      - "Barakamon"
+      - "Non Non Biyori"
+      - "K-On!"
+      - "Tamako Market"
+      - "Sweetness and Lightning"
+      - "Skip and Loafer"
+      - "Frieren"
+      - "Natsume's Book of Friends"
+    vibe_avoid_keywords:
+      - "Attack on Titan"
+      - "Tokyo Ghoul"
+      - "Conjuring"
+      - "Scream"
+    preferred_genre_ids: [16, 10751, 18, 14]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "Laid-Back Camp", action: "like" }
+      - { query: "Frieren", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 58
+    slug: anime_comedy_feed
+    genre_prompt: "Comedy Anime"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["asia", "laugh"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Kaguya-sama"
+      - "Spy x Family"
+      - "Nichijou"
+      - "Gintama"
+      - "KonoSuba"
+      - "Ouran High School Host Club"
+      - "The Disastrous Life of Saiki K"
+      - "Grand Blue"
+      - "Bocchi the Rock"
+      - "One Punch Man"
+    vibe_avoid_keywords:
+      - "Attack on Titan"
+      - "Tokyo Ghoul"
+      - "Scream"
+      - "Conjuring"
+    preferred_genre_ids: [16, 35, 10765, 18]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "Kaguya-sama", action: "like" }
+      - { query: "Spy x Family", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 59
+    slug: anime_horror_feed
+    genre_prompt: "Horror Anime"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["asia", "thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll", "Shudder"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Another"
+      - "Parasyte"
+      - "Tokyo Ghoul"
+      - "Junji Ito"
+      - "Higurashi"
+      - "Shiki"
+      - "Devilman Crybaby"
+      - "Hell Girl"
+      - "Perfect Blue"
+      - "Mieruko-chan"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Bluey"
+    preferred_genre_ids: [16, 27, 9648, 53]
+    avoid_genre_ids: [10751, 35]
+    search_terms:
+      - { query: "Another", action: "like" }
+      - { query: "Tokyo Ghoul", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 60
+    slug: anime_mecha_feed
+    genre_prompt: "Mecha Anime"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["asia", "mind"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Mobile Suit Gundam"
+      - "Neon Genesis Evangelion"
+      - "Code Geass"
+      - "Gurren Lagann"
+      - "Eureka Seven"
+      - "Macross"
+      - "Full Metal Panic"
+      - "86 Eighty-Six"
+      - "Aldnoah Zero"
+      - "Darling in the Franxx"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Love Actually"
+    preferred_genre_ids: [16, 878, 28, 10765]
+    avoid_genre_ids: [10749, 35]
+    search_terms:
+      - { query: "Mobile Suit Gundam", action: "like" }
+      - { query: "Evangelion", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 61
+    slug: anime_music_feed
+    genre_prompt: "Music & Idol Anime"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Family
+    moods: ["asia", "cozy"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Your Lie in April"
+      - "K-On!"
+      - "Bocchi the Rock"
+      - "Carole & Tuesday"
+      - "Sound! Euphonium"
+      - "Given"
+      - "Love Live"
+      - "BanG Dream"
+      - "Nana"
+      - "Kids on the Slope"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Attack on Titan"
+      - "Tokyo Ghoul"
+    preferred_genre_ids: [16, 10402, 18, 10751]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "Bocchi the Rock", action: "like" }
+      - { query: "Your Lie in April", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 62
+    slug: anime_kids_feed
+    genre_prompt: "Kids Anime Adventures"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Kids
+    moods: ["asia", "family"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Pokemon"
+      - "Doraemon"
+      - "Yo-kai Watch"
+      - "Beyblade"
+      - "Digimon"
+      - "Sailor Moon"
+      - "Cardcaptor Sakura"
+      - "Hamtaro"
+      - "Astro Boy"
+      - "My Hero Academia"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [16, 10751, 10762, 12]
+    avoid_genre_ids: [27, 53, 80]
+    search_terms:
+      - { query: "Pokemon", action: "like" }
+      - { query: "Doraemon", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 63
+    slug: kdrama_romance_feed
+    genre_prompt: "K-Drama Romance"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["asia", "cozy"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Rakuten Viki"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Crash Landing on You"
+      - "Goblin"
+      - "Reply 1988"
+      - "Business Proposal"
+      - "It's Okay to Not Be Okay"
+      - "Vincenzo"
+      - "Hometown Cha-Cha-Cha"
+      - "Extraordinary Attorney Woo"
+      - "When the Camellia Blooms"
+      - "Our Beloved Summer"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Halloween"
+      - "Exorcist"
+    preferred_genre_ids: [10749, 18, 10766]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "Crash Landing on You", action: "like" }
+      - { query: "Business Proposal", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 64
+    slug: kdrama_thriller_feed
+    genre_prompt: "K-Drama Thriller"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["asia", "thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Rakuten Viki"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Signal"
+      - "Beyond Evil"
+      - "Flower of Evil"
+      - "Mouse"
+      - "Stranger"
+      - "Kingdom"
+      - "Vagabond"
+      - "The Glory"
+      - "Memorist"
+      - "Voice"
+    vibe_avoid_keywords:
+      - "Love Actually"
+      - "Peppa"
+      - "Cocomelon"
+    preferred_genre_ids: [18, 53, 9648, 10768, 80]
+    avoid_genre_ids: [35, 10751]
+    search_terms:
+      - { query: "Signal", action: "like" }
+      - { query: "Beyond Evil", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 65
+    slug: cdrama_wuxia_feed
+    genre_prompt: "Chinese Wuxia & Xianxia"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["asia", "thrill"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: ["Rakuten Viki"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Nirvana in Fire"
+      - "The Untamed"
+      - "Word of Honor"
+      - "Joy of Life"
+      - "Eternal Love"
+      - "Ashes of Love"
+      - "The Long Ballad"
+      - "Legend of Fuyao"
+      - "Love Between Fairy and Devil"
+      - "Princess Agents"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Conjuring"
+      - "Scream"
+    preferred_genre_ids: [18, 10759, 14, 10766]
+    avoid_genre_ids: [27, 878]
+    search_terms:
+      - { query: "Nirvana in Fire", action: "like" }
+      - { query: "The Untamed", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 66
+    slug: jdrama_slice_feed
+    genre_prompt: "Japanese Drama Slice of Life"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["asia", "cozy"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: ["Rakuten Viki"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Midnight Diner"
+      - "First Love"
+      - "Tokyo Girl"
+      - "Quartet"
+      - "Okaeri Mone"
+      - "Stay Tuned"
+      - "Kikazaru Koi"
+      - "Nagareboshi"
+      - "Nagi no Oitoma"
+      - "Reboot"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Halloween"
+      - "Attack on Titan"
+    preferred_genre_ids: [18, 10766, 10749]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "Midnight Diner", action: "like" }
+      - { query: "First Love", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 67
+    slug: bollywood_masala_feed
+    genre_prompt: "Bollywood Masala"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["laugh", "cozy"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "3 Idiots"
+      - "Dangal"
+      - "Dilwale Dulhania Le Jayenge"
+      - "Zindagi Na Milegi Dobara"
+      - "Barfi"
+      - "PK"
+      - "Queen"
+      - "RRR"
+      - "Bajrangi Bhaijaan"
+      - "Gully Boy"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Halloween"
+      - "Exorcist"
+    preferred_genre_ids: [35, 18, 10402, 10749, 28]
+    avoid_genre_ids: [27, 878]
+    search_terms:
+      - { query: "3 Idiots", action: "like" }
+      - { query: "RRR", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 68
+    slug: telenovela_drama_feed
+    genre_prompt: "Telenovela Drama"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["cozy", "thrill"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Yo Soy Betty La Fea"
+      - "La Casa de las Flores"
+      - "La Reina del Sur"
+      - "El Senor de los Cielos"
+      - "Cafe con Aroma de Mujer"
+      - "Rebelde"
+      - "Maria la del Barrio"
+      - "Rebelde Way"
+      - "Soy Luna"
+      - "Vencer el Miedo"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Conjuring"
+      - "Scream"
+    preferred_genre_ids: [18, 10766, 10749, 80]
+    avoid_genre_ids: [27, 878]
+    search_terms:
+      - { query: "Yo Soy Betty La Fea", action: "like" }
+      - { query: "La Casa de las Flores", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 69
+    slug: nordic_noir_feed
+    genre_prompt: "Nordic Noir"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill", "mind"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "The Killing"
+      - "The Bridge"
+      - "Trapped"
+      - "Borgen"
+      - "Wallander"
+      - "The Valhalla Murders"
+      - "Deadwind"
+      - "Bordertown"
+      - "Reykjavik"
+      - "The Chestnut Man"
+    vibe_avoid_keywords:
+      - "Love Actually"
+      - "Peppa"
+      - "Cocomelon"
+    preferred_genre_ids: [80, 9648, 53, 18]
+    avoid_genre_ids: [35, 10751]
+    search_terms:
+      - { query: "The Killing", action: "like" }
+      - { query: "Trapped", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 70
+    slug: british_crime_feed
+    genre_prompt: "British Crime Drama"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["BritBox"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Happy Valley"
+      - "Broadchurch"
+      - "Line of Duty"
+      - "Peaky Blinders"
+      - "Luther"
+      - "Sherlock"
+      - "Shetland"
+      - "Marcella"
+      - "The Fall"
+      - "Bodyguard"
+    vibe_avoid_keywords:
+      - "Love Actually"
+      - "Peppa"
+      - "Cocomelon"
+    preferred_genre_ids: [80, 18, 9648, 53]
+    avoid_genre_ids: [35, 10751]
+    search_terms:
+      - { query: "Happy Valley", action: "like" }
+      - { query: "Peaky Blinders", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 71
+    slug: japanese_cinema_feed
+    genre_prompt: "Japanese Cinema Classics"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["cozy", "mind"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: ["MUBI", "Criterion Channel"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Tokyo Story"
+      - "Rashomon"
+      - "Seven Samurai"
+      - "Ikiru"
+      - "Harakiri"
+      - "Kagemusha"
+      - "Departures"
+      - "Shoplifters"
+      - "Late Spring"
+      - "Ran"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Conjuring"
+      - "Scream"
+    preferred_genre_ids: [18, 36, 80, 10759]
+    avoid_genre_ids: [27, 878]
+    search_terms:
+      - { query: "Tokyo Story", action: "like" }
+      - { query: "Shoplifters", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 72
+    slug: supernatural_horror_feed
+    genre_prompt: "Supernatural Horror"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Shudder"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "The Conjuring"
+      - "Insidious"
+      - "Sinister"
+      - "The Exorcist"
+      - "Poltergeist"
+      - "Hereditary"
+      - "The Shining"
+      - "The Others"
+      - "The Amityville Horror"
+      - "Evil Dead"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Frozen"
+    preferred_genre_ids: [27, 53, 9648, 14]
+    avoid_genre_ids: [35, 10751]
+    search_terms:
+      - { query: "The Conjuring", action: "like" }
+      - { query: "Sinister", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 73
+    slug: zombie_survival_feed
+    genre_prompt: "Zombie Survival"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Shudder"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "The Walking Dead"
+      - "Train to Busan"
+      - "28 Days Later"
+      - "World War Z"
+      - "Kingdom"
+      - "The Last of Us"
+      - "Dawn of the Dead"
+      - "Resident Evil"
+      - "Zombieland"
+      - "Black Summer"
+    vibe_avoid_keywords:
+      - "Love Actually"
+      - "Peppa"
+      - "Cocomelon"
+    preferred_genre_ids: [27, 53, 10759, 878]
+    avoid_genre_ids: [35, 10749]
+    search_terms:
+      - { query: "Train to Busan", action: "like" }
+      - { query: "The Last of Us", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 74
+    slug: slasher_horror_feed
+    genre_prompt: "Slasher Horror"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Shudder"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Halloween"
+      - "Friday the 13th"
+      - "Scream"
+      - "A Nightmare on Elm Street"
+      - "Child's Play"
+      - "The Texas Chain Saw Massacre"
+      - "Chucky"
+      - "Candyman"
+      - "Black Christmas"
+      - "The Strangers"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Frozen"
+    preferred_genre_ids: [27, 53]
+    avoid_genre_ids: [35, 10751]
+    search_terms:
+      - { query: "Halloween", action: "like" }
+      - { query: "Scream", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 75
+    slug: folk_horror_feed
+    genre_prompt: "Folk Horror"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill", "mind"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Shudder"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Midsommar"
+      - "The Wicker Man"
+      - "The Witch"
+      - "Hereditary"
+      - "The Ritual"
+      - "Apostle"
+      - "Kill List"
+      - "Lamb"
+      - "Hagazussa"
+      - "The Lighthouse"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Love Actually"
+    preferred_genre_ids: [27, 9648, 14, 18]
+    avoid_genre_ids: [35, 10751]
+    search_terms:
+      - { query: "Midsommar", action: "like" }
+      - { query: "The Witch", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 76
+    slug: crime_procedural_feed
+    genre_prompt: "Crime Procedural"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Criminal Minds"
+      - "CSI"
+      - "NCIS"
+      - "Law & Order"
+      - "Mindhunter"
+      - "Bosch"
+      - "The Mentalist"
+      - "Bones"
+      - "Cold Case"
+      - "The Sinner"
+    vibe_avoid_keywords:
+      - "Love Actually"
+      - "Peppa"
+      - "Cocomelon"
+    preferred_genre_ids: [80, 9648, 18, 53]
+    avoid_genre_ids: [35, 10751]
+    search_terms:
+      - { query: "Mindhunter", action: "like" }
+      - { query: "Bosch", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 77
+    slug: courtroom_drama_feed
+    genre_prompt: "Courtroom Drama"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["thrill", "mind"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "A Few Good Men"
+      - "The Lincoln Lawyer"
+      - "Suits"
+      - "Better Call Saul"
+      - "The Trial of the Chicago 7"
+      - "12 Angry Men"
+      - "Anatomy of a Scandal"
+      - "Presumed Innocent"
+      - "The Good Wife"
+      - "Goliath"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Conjuring"
+      - "Scream"
+    preferred_genre_ids: [18, 80, 9648]
+    avoid_genre_ids: [27, 10751]
+    search_terms:
+      - { query: "A Few Good Men", action: "like" }
+      - { query: "Suits", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 78
+    slug: heist_thriller_feed
+    genre_prompt: "Heist Thrillers"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill", "laugh"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Ocean's Eleven"
+      - "Money Heist"
+      - "Inside Man"
+      - "The Italian Job"
+      - "Baby Driver"
+      - "Heat"
+      - "Logan Lucky"
+      - "Kaleidoscope"
+      - "The Town"
+      - "Thief"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+    preferred_genre_ids: [80, 53, 28, 35]
+    avoid_genre_ids: [27, 10751]
+    search_terms:
+      - { query: "Ocean's Eleven", action: "like" }
+      - { query: "Money Heist", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 79
+    slug: space_opera_feed
+    genre_prompt: "Space Opera"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["mind", "thrill"]
+    streaming_services: ["Disney Plus", "Netflix"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Star Wars"
+      - "Dune"
+      - "The Expanse"
+      - "Battlestar Galactica"
+      - "Firefly"
+      - "Babylon 5"
+      - "The Fifth Element"
+      - "Guardians of the Galaxy"
+      - "Foundation"
+      - "For All Mankind"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Love Actually"
+    preferred_genre_ids: [878, 12, 28, 10765]
+    avoid_genre_ids: [27, 10751]
+    search_terms:
+      - { query: "The Expanse", action: "like" }
+      - { query: "Dune", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 80
+    slug: dystopian_scifi_feed
+    genre_prompt: "Dystopian Sci-Fi"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["mind", "thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Blade Runner 2049"
+      - "The Matrix"
+      - "Children of Men"
+      - "Snowpiercer"
+      - "Black Mirror"
+      - "The Handmaid's Tale"
+      - "Dark"
+      - "Severance"
+      - "1984"
+      - "Equilibrium"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Love Actually"
+      - "Cocomelon"
+    preferred_genre_ids: [878, 53, 18, 9648]
+    avoid_genre_ids: [35, 10751]
+    search_terms:
+      - { query: "Blade Runner 2049", action: "like" }
+      - { query: "Severance", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 81
+    slug: superhero_animation_feed
+    genre_prompt: "Animated Superheroes"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["thrill", "family"]
+    streaming_services: ["Disney Plus", "Netflix"]
+    additional_subscriptions: ["HBO Max"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Spider-Man: Into the Spider-Verse"
+      - "Batman: The Animated Series"
+      - "Justice League Unlimited"
+      - "X-Men '97"
+      - "Invincible"
+      - "Teen Titans"
+      - "The Spectacular Spider-Man"
+      - "Young Justice"
+      - "Batman Beyond"
+      - "Avengers: Earth's Mightiest Heroes"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Love Actually"
+      - "Conjuring"
+    preferred_genre_ids: [16, 28, 10759, 878]
+    avoid_genre_ids: [27, 10749]
+    search_terms:
+      - { query: "Spider-Man", action: "like" }
+      - { query: "X-Men", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 82
+    slug: urban_fantasy_feed
+    genre_prompt: "Urban Fantasy"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["mind", "thrill"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Wednesday"
+      - "Good Omens"
+      - "Percy Jackson"
+      - "The Magicians"
+      - "American Gods"
+      - "Supernatural"
+      - "Lucifer"
+      - "Shadow and Bone"
+      - "The Sandman"
+      - "Lockwood & Co"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Love Actually"
+    preferred_genre_ids: [14, 9648, 10765, 28]
+    avoid_genre_ids: [10751, 10749]
+    search_terms:
+      - { query: "Wednesday", action: "like" }
+      - { query: "Good Omens", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 83
+    slug: dark_fantasy_feed
+    genre_prompt: "Dark Fantasy"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["thrill", "mind"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: ["HBO Max"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Game of Thrones"
+      - "House of the Dragon"
+      - "The Witcher"
+      - "Castlevania"
+      - "Pan's Labyrinth"
+      - "The Sandman"
+      - "The Dark Crystal"
+      - "Penny Dreadful"
+      - "The Last Kingdom"
+      - "Vikings"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Love Actually"
+    preferred_genre_ids: [14, 18, 10765, 27]
+    avoid_genre_ids: [35, 10751]
+    search_terms:
+      - { query: "House of the Dragon", action: "like" }
+      - { query: "Pan's Labyrinth", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 84
+    slug: portal_fantasy_feed
+    genre_prompt: "Portal Fantasy & Isekai"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["asia", "mind"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: ["Crunchyroll"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Sword Art Online"
+      - "Re:Zero"
+      - "That Time I Got Reincarnated as a Slime"
+      - "Overlord"
+      - "No Game No Life"
+      - "Log Horizon"
+      - "The Rising of the Shield Hero"
+      - "Frieren"
+      - "Konosuba"
+      - "The Devil Is a Part-Timer"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Love Actually"
+    preferred_genre_ids: [16, 14, 12, 10765]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "Re:Zero", action: "like" }
+      - { query: "The Rising of the Shield Hero", action: "like" }
+    seed_search_likes: true
+    include_onboarding_payoff: true
+    feed_scrolls: 8
+    explore_scrolls: 8
+  - id: 85
+    slug: black_romance_feed
+    genre_prompt: "Black Romance & Drama"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["cozy"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: ["Bet+"]
+    stay_connected: false
+    vibe_like_keywords:
+      - "Love & Basketball"
+      - "Brown Sugar"
+      - "Think Like a Man"
+      - "The Best Man"
+      - "Queen & Slim"
+      - "If Beale Street Could Talk"
+      - "Being Mary Jane"
+      - "Insecure"
+      - "Dear White People"
+      - "Sinners"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+    preferred_genre_ids: [10749, 18, 35, 10766]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "Love & Basketball", action: "like" }
+      - { query: "Insecure", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 86
+    slug: second_chance_romance_feed
+    genre_prompt: "Second Chance Romance"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["cozy", "laugh"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Sweet Home Alabama"
+      - "The Notebook"
+      - "Persuasion"
+      - "Before Sunrise"
+      - "One Day"
+      - "Past Lives"
+      - "The Vow"
+      - "About Time"
+      - "Eternal Sunshine of the Spotless Mind"
+      - "Marriage Story"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+    preferred_genre_ids: [10749, 18, 14]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "One Day", action: "like" }
+      - { query: "Past Lives", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 87
+    slug: workplace_comedy_feed
+    genre_prompt: "Workplace Comedy"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["laugh"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "The Office"
+      - "Parks and Recreation"
+      - "Brooklyn Nine-Nine"
+      - "Superstore"
+      - "Abbott Elementary"
+      - "Ted Lasso"
+      - "The Good Place"
+      - "30 Rock"
+      - "Community"
+      - "Veep"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Halloween"
+      - "Exorcist"
+    preferred_genre_ids: [35, 18]
+    # Curated anchor titles for TMDB recommendation-neighborhood similarity.
+    anchor_tmdb_keys: ["2316:tv", "8592:tv", "62649:tv", "48891:tv", "1542:movie"]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "The Office", action: "like" }
+      - { query: "Abbott Elementary", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 88
+    slug: standup_comedy_feed
+    genre_prompt: "Stand-Up Comedy"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Mature
+    moods: ["laugh"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Dave Chappelle"
+      - "Ali Wong"
+      - "John Mulaney"
+      - "Hannah Gadsby"
+      - "Bo Burnham"
+      - "Nate Bargatze"
+      - "Taylor Tomlinson"
+      - "Ricky Gervais"
+      - "Kevin Hart"
+      - "Wanda Sykes"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Halloween"
+      - "Exorcist"
+    preferred_genre_ids: [99]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "John Mulaney", action: "like" }
+      - { query: "Bo Burnham", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 89
+    slug: sitcom_comfort_feed
+    genre_prompt: "Comfort Sitcoms"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["laugh", "cozy"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Friends"
+      - "Frasier"
+      - "Gilmore Girls"
+      - "Scrubs"
+      - "New Girl"
+      - "Schitt's Creek"
+      - "Modern Family"
+      - "How I Met Your Mother"
+      - "The Big Bang Theory"
+      - "Life in Pieces"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Halloween"
+      - "Exorcist"
+    preferred_genre_ids: [35, 18, 10766]
+    # Curated anchor titles for TMDB recommendation-neighborhood similarity.
+    anchor_tmdb_keys: ["1668:tv", "61662:tv", "1421:tv", "48891:tv", "2316:tv"]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "Gilmore Girls", action: "like" }
+      - { query: "Schitt's Creek", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 90
+    slug: family_drama_feed
+    genre_prompt: "Family Drama"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["cozy"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "This Is Us"
+      - "Parenthood"
+      - "The Bear"
+      - "Succession"
+      - "Six Feet Under"
+      - "Friday Night Lights"
+      - "A Million Little Things"
+      - "Shameless"
+      - "The Affair"
+      - "Bloodline"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Halloween"
+      - "Exorcist"
+    preferred_genre_ids: [18, 10766]
+    # Curated anchor titles for TMDB recommendation-neighborhood similarity.
+    anchor_tmdb_keys: ["67136:tv", "21762:tv", "76331:tv", "4586:tv", "4278:tv"]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "This Is Us", action: "like" }
+      - { query: "Parenthood", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 91
+    slug: medical_drama_feed
+    genre_prompt: "Medical Drama"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["thrill", "cozy"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Grey's Anatomy"
+      - "ER"
+      - "House"
+      - "The Good Doctor"
+      - "Chicago Med"
+      - "New Amsterdam"
+      - "The Resident"
+      - "Scrubs"
+      - "The Night Shift"
+      - "Transplant"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Halloween"
+      - "Peppa"
+    preferred_genre_ids: [18, 53, 9648]
+    avoid_genre_ids: [27, 10751]
+    search_terms:
+      - { query: "Grey's Anatomy", action: "like" }
+      - { query: "House", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 92
+    slug: teen_drama_feed
+    genre_prompt: "Teen Drama"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["cozy", "thrill"]
+    streaming_services: ["Netflix", "Hulu"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Euphoria"
+      - "Dawson's Creek"
+      - "The OC"
+      - "Gossip Girl"
+      - "Riverdale"
+      - "Heartstopper"
+      - "Never Have I Ever"
+      - "Freaks and Geeks"
+      - "Pretty Little Liars"
+      - "Outer Banks"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Halloween"
+      - "Exorcist"
+    preferred_genre_ids: [18, 10766, 10749]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "Euphoria", action: "like" }
+      - { query: "Never Have I Ever", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 93
+    slug: bedtime_kids_feed
+    genre_prompt: "Bedtime Kids"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Kids
+    moods: ["family", "cozy"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Bluey"
+      - "Daniel Tiger"
+      - "Puffin Rock"
+      - "Sarah & Duck"
+      - "Little Bear"
+      - "Franklin"
+      - "Peppa Pig"
+      - "Ben & Holly's Little Kingdom"
+      - "Octonauts"
+      - "Hey Duggee"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [16, 10751, 10762]
+    avoid_genre_ids: [27, 53, 80]
+    search_terms:
+      - { query: "Bluey", action: "like" }
+      - { query: "Daniel Tiger", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 94
+    slug: family_movie_night_feed
+    genre_prompt: "Family Movie Night"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Family
+    moods: ["family"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Paddington"
+      - "Matilda"
+      - "The Princess Bride"
+      - "Mrs Doubtfire"
+      - "Jumanji"
+      - "Inside Out"
+      - "Encanto"
+      - "The Parent Trap"
+      - "Hocus Pocus"
+      - "Night at the Museum"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [10751, 12, 35, 16]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "Paddington", action: "like" }
+      - { query: "Encanto", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 95
+    slug: science_kids_feed
+    genre_prompt: "Science for Kids"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Kids
+    moods: ["family", "mind"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "The Magic School Bus"
+      - "Bill Nye"
+      - "Wild Kratts"
+      - "StoryBots"
+      - "SciGirls"
+      - "Brainchild"
+      - "Ask the StoryBots"
+      - "Dino Dana"
+      - "Odd Squad"
+      - "Nature Cat"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Halloween"
+      - "Scream"
+      - "Exorcist"
+      - "Saw"
+    preferred_genre_ids: [99, 16, 10762, 878]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "Wild Kratts", action: "like" }
+      - { query: "Brainchild", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 96
+    slug: martial_arts_feed
+    genre_prompt: "Martial Arts"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Amazon Prime Video"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Enter the Dragon"
+      - "Ip Man"
+      - "The Raid"
+      - "Crouching Tiger Hidden Dragon"
+      - "John Wick"
+      - "Kung Fu Hustle"
+      - "Ong-Bak"
+      - "Cobra Kai"
+      - "Hero"
+      - "House of Flying Daggers"
+    vibe_avoid_keywords:
+      - "Peppa"
+      - "Barney"
+      - "Cocomelon"
+      - "Love Actually"
+    preferred_genre_ids: [80, 28, 12, 53]
+    avoid_genre_ids: [27, 10751]
+    search_terms:
+      - { query: "Ip Man", action: "like" }
+      - { query: "Cobra Kai", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 97
+    slug: treasure_adventure_feed
+    genre_prompt: "Treasure Adventure"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Family
+    moods: ["thrill", "family"]
+    streaming_services: ["Disney Plus", "Netflix"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Indiana Jones"
+      - "National Treasure"
+      - "The Mummy"
+      - "Pirates of the Caribbean"
+      - "Uncharted"
+      - "Romancing the Stone"
+      - "The Goonies"
+      - "Jungle Cruise"
+      - "Sahara"
+      - "The Lost City"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Halloween"
+      - "Exorcist"
+    preferred_genre_ids: [12, 28, 14, 10765]
+    avoid_genre_ids: [27, 10749]
+    search_terms:
+      - { query: "Indiana Jones", action: "like" }
+      - { query: "National Treasure", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 98
+    slug: sports_documentary_feed
+    genre_prompt: "Sports Documentaries"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["cozy", "thrill"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "The Last Dance"
+      - "Formula 1: Drive to Survive"
+      - "Sunderland Til I Die"
+      - "Cheer"
+      - "Senna"
+      - "Icarus"
+      - "The Dawn Wall"
+      - "Free Solo"
+      - "The Redeem Team"
+      - "Beckham"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Halloween"
+      - "Exorcist"
+    preferred_genre_ids: [99]
+    avoid_genre_ids: [27, 53]
+    search_terms:
+      - { query: "The Last Dance", action: "like" }
+      - { query: "Free Solo", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
+  - id: 99
+    slug: motorsport_feed
+    genre_prompt: "Motorsport & Racing"
+    language: en
+    region: US
+    content_language_preference: ANY
+    content_rating: Teen
+    moods: ["thrill"]
+    streaming_services: ["Netflix", "Disney Plus"]
+    additional_subscriptions: []
+    stay_connected: false
+    vibe_like_keywords:
+      - "Formula 1: Drive to Survive"
+      - "Ford v Ferrari"
+      - "Rush"
+      - "Senna"
+      - "Gran Turismo"
+      - "Days of Thunder"
+      - "Talladega Nights"
+      - "Le Mans 66"
+      - "MotoGP Unlimited"
+      - "Speed Racer"
+    vibe_avoid_keywords:
+      - "Conjuring"
+      - "Scream"
+      - "Halloween"
+      - "Love Actually"
+    preferred_genre_ids: [99]
+    avoid_genre_ids: [27, 10749]
+    search_terms:
+      - { query: "Formula 1", action: "like" }
+      - { query: "Ford v Ferrari", action: "like" }
+    seed_search_likes: false
+    include_onboarding_payoff: true
+    feed_scrolls: 6
+    explore_scrolls: 6
