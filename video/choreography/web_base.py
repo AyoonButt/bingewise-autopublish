@@ -713,12 +713,11 @@ class WebChoreography:
             web.wait(1.5)
 
     def _seed_lookbook_preferred_genres(self, web) -> list:
-        """Merge the lookbook's PREFERRED_GENRE_IDS into the web onboarding
-        store's preferredGenres (the legacy mobile flow had a genre-preference
-        step; web onboarding v2 only has mood tiles). Virtual genres are
-        preserved and real TMDB ids are added. This makes the real Vibe Check
-        slate + Recommended For You preview honor the niche configuration
-        instead of only broad welcome-mood genres."""
+        """Merge the lookbook's PREFERRED_GENRE_IDS (and anchor seeds) into the
+        web onboarding store's preferredGenres before Vibe Check (the legacy
+        mobile flow had a genre-preference step; web onboarding v2 only has
+        mood tiles). This makes the Vibe Check slate and Recommended For You
+        preview honor both the selected moods and the niche configuration."""
         ids = []
         for raw in self.PREFERRED_GENRE_IDS or []:
             try:
@@ -727,11 +726,16 @@ class WebChoreography:
                 continue
             if gid > 0 and gid not in ids:
                 ids.append(gid)
-        if not ids:
+        anchors = []
+        for raw in self.ANCHOR_TMDB_KEYS or []:
+            key = str(raw).strip()
+            if key and key not in anchors:
+                anchors.append(key)
+        if not ids and not anchors:
             return []
         try:
             merged = web.page.evaluate(
-                """(ids) => {
+                """({ids, anchors}) => {
                     try {
                         const key = 'bingewise-onboarding';
                         const raw = JSON.parse(localStorage.getItem(key) || '{}');
@@ -741,26 +745,33 @@ class WebChoreography:
                             : [];
                         const merged = Array.from(new Set([...cur, ...ids]));
                         state.preferredGenres = merged;
+                        state.anchorTmdbKeys = anchors;
                         if (raw && raw.state) raw.state = state; else Object.assign(raw, state);
                         localStorage.setItem(key, JSON.stringify(raw));
                         return merged;
                     } catch (e) { return null; }
                 }""",
-                ids,
+                {"ids": ids, "anchors": anchors},
             )
-            if isinstance(merged, list) and merged:
-                self.capture_markers["seeded_preferred_genres"] = ",".join(str(int(x)) for x in merged)
-                log.info("Seeded lookbook preferred genres into onboarding store: %s", merged)
-                return [int(x) for x in merged]
+            if isinstance(merged, list) and (merged or anchors):
+                if merged:
+                    self.capture_markers["seeded_preferred_genres"] = ",".join(str(int(x)) for x in merged)
+                if anchors:
+                    self.capture_markers["seeded_anchor_keys"] = ",".join(anchors)
+                log.info(
+                    "Seeded lookbook preferred genres into onboarding store: %s anchors=%d",
+                    merged, len(anchors)
+                )
+                return [int(x) for x in merged] if merged else ids
         except Exception as exc:
-            log.warning("Could not seed lookbook preferred genres: %s", exc)
+            log.warning("Could not seed lookbook preferred genres/anchors: %s", exc)
         return []
 
     def _step_vibe_check(self, web):
         web.wait(0.8)
-        # The legacy mobile flow selected genre preferences during onboarding;
-        # web onboarding v2 only has mood tiles. Seed lookbook preferred genres
-        # so the vibe slate/preview honor the niche's genre targets.
+        # Restore the legacy lookbook seeding flow: merge the niche's preferred
+        # genres and anchors into the onboarding store (on top of Welcome mood
+        # genres) before the Vibe Check slate request.
         seeded = self._seed_lookbook_preferred_genres(web)
         if seeded:
             try:

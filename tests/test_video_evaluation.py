@@ -50,7 +50,7 @@ def _good_web_markers(capture_type="type1", extra=None):
         "account_deleted": "deleted",
         "welcome_moods": "asia",
         "welcome_mood_labels": "Anime & Asian drama",
-        "welcome_mood_genres": "9001,9002,9003,9004",
+        "welcome_mood_genres": "9001,9002,9003,9004,9015",
         "welcome_start": 5.0,
         "welcome_end": 7.0,
         "vibe_decisions": "Demon Slayer:like",

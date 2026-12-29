@@ -34,7 +34,7 @@ class MoodCatalogTest(unittest.TestCase):
         self.assertEqual(MOOD_LABELS["asia"], "Anime & Asian drama")
         self.assertEqual(mood_genre_ids(["laugh", "mind"]), [35, 878, 9648])
         self.assertEqual(mood_genre_ids(["laugh", "mind", "asia"]),
-                         [35, 878, 9648, 9001, 9002, 9003, 9004])
+                         [35, 878, 9648, 9001, 9002, 9003, 9004, 9015])
 
     def test_normalize_accepts_labels_dedupes_and_caps(self):
         self.assertEqual(normalize_mood_ids(["Make me laugh", "cozy", "laugh"]),
@@ -271,7 +271,7 @@ class MobileWelcomeMoodsTest(unittest.TestCase):
         self.assertIn("Continue", adb.taps)
         self.assertEqual(c.capture_markers["welcome_moods"], "asia,cozy")
         self.assertEqual(c.capture_markers["welcome_mood_genres"],
-                         "9001,9002,9003,9004,10749,18")
+                         "9001,9002,9003,9004,9015,10749,18")
 
     def test_new_welcome_defers_account_creation(self):
         from video.choreography.base import Choreography
@@ -313,7 +313,7 @@ class MarkersSidecarMoodsTest(unittest.TestCase):
                     {"welcome_start": 12.0, "welcome_end": 14.5,
                      "welcome_moods": "asia",
                      "welcome_mood_labels": "Anime & Asian drama",
-                     "welcome_mood_genres": "9001,9002,9003,9004",
+                     "welcome_mood_genres": "9001,9002,9003,9004,9015",
                      "welcome_resumed": True,
                      "welcome_selection_count": 1},
                     segment_start=10.0, capture_type="type1")
@@ -322,7 +322,7 @@ class MarkersSidecarMoodsTest(unittest.TestCase):
         self.assertAlmostEqual(markers["welcome_start"], 2.0)
         self.assertAlmostEqual(markers["welcome_end"], 4.5)
         self.assertEqual(markers["welcome_moods"], "asia")
-        self.assertEqual(markers["welcome_mood_genres"], "9001,9002,9003,9004")
+        self.assertEqual(markers["welcome_mood_genres"], "9001,9002,9003,9004,9015")
         self.assertIs(markers["welcome_resumed"], True)
         self.assertEqual(markers["welcome_selection_count"], 1)
 
@@ -335,13 +335,13 @@ class MarkersSidecarMoodsTest(unittest.TestCase):
             _write_markers_sidecar(
                 out, None,
                 {"welcome_moods": "asia",
-                 "welcome_mood_genres": "9001,9002,9003,9004",
+                 "welcome_mood_genres": "9001,9002,9003,9004,9015",
                  "welcome_resumed": False},
                 capture_type="type1")
             with open(os.path.splitext(out)[0] + ".markers.json") as fh:
                 markers = json.load(fh)
         self.assertEqual(markers["welcome_moods"], "asia")
-        self.assertEqual(markers["welcome_mood_genres"], "9001,9002,9003,9004")
+        self.assertEqual(markers["welcome_mood_genres"], "9001,9002,9003,9004,9015")
         self.assertIs(markers["welcome_resumed"], False)
         self.assertEqual(markers["feed_start"], 0.0)
 
@@ -374,9 +374,9 @@ class VerifyAndQueueMoodsTest(unittest.TestCase):
 
         run = build_video_run(
             "anime_feed", "cap", video_url="https://r2/v.mp4",
-            welcome_moods="asia", welcome_mood_genres="9001,9002,9003,9004")
+            welcome_moods="asia", welcome_mood_genres="9001,9002,9003,9004,9015")
         self.assertEqual(run["welcome_moods"], "asia")
-        self.assertEqual(run["welcome_mood_genres"], "9001,9002,9003,9004")
+        self.assertEqual(run["welcome_mood_genres"], "9001,9002,9003,9004,9015")
 
 
 if __name__ == "__main__":

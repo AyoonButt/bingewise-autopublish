@@ -53,7 +53,7 @@ RATING_AGES = {"Kids": 0, "Family": 7, "Teen": 13, "Mature": 17, "All": 99}
 BROAD_GENRE_IDS = {18, 35, 28, 12, 10759, 10766, 10751}
 # Backend virtual genres (9001+). Real TMDB ids above 9000 (Romance 10749,
 # Music 10402, War 10752, TV genres 10759-10768) still need taxonomies mapped.
-VIRTUAL_GENRE_IDS = {9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009, 9010, 9011, 9013}
+VIRTUAL_GENRE_IDS = {9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009, 9010, 9011, 9013, 9015}
 # Virtual genres that only ever match movies / TV. Drop the impossible side
 # before comparing a TV preview (otherwise movie-only tags like Bollywood 9005
 # or Music 10402 can never match any TV row and falsely tank specificity).

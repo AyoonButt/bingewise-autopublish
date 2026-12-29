@@ -16,7 +16,8 @@ Mood ids and labels must stay in sync with the two app definitions. Genre ids:
   cozy   -> Romance (10749), Drama (18)
   mind   -> Science Fiction (878), Mystery (9648)
   family -> Family (10751), Animation (16)
-  asia   -> Anime (9001), K-Drama (9002), C-Drama (9003), J-Drama (9004)
+  asia   -> Anime (9001), K-Drama (9002), C-Drama (9003), J-Drama (9004),
+            Asian Cinema (9015)
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ MOOD_CATALOG: dict[str, dict] = {
     "cozy": {"label": "Something cozy", "genre_ids": [10749, 18]},
     "mind": {"label": "Mind-bending", "genre_ids": [878, 9648]},
     "family": {"label": "Family night", "genre_ids": [10751, 16]},
-    "asia": {"label": "Anime & Asian drama", "genre_ids": [9001, 9002, 9003, 9004]},
+    "asia": {"label": "Anime & Asian drama", "genre_ids": [9001, 9002, 9003, 9004, 9015]},
 }
 
 MOOD_IDS: tuple[str, ...] = tuple(MOOD_CATALOG.keys())
